@@ -356,7 +356,7 @@
   <div class="brand">
     <span class="wordmark">GGST <span>SYMBOLIC VM</span></span>
     <span class="brand-tag" title="Patch of the game">Patch 40</span>
-    <span class="versions" title="Engine: rules, damage and frame data. Graphics: fighters, effects, stages and menus."><b>Engine</b> 24 Dec 2026, 11:05 · b8c093c<br><b>Graphics</b> 24 Dec 2026, 13:58 · a314adf</span>
+    <span class="versions" title="Engine: rules, damage and frame data. Graphics: fighters, effects, stages and menus."><b>Engine</b> 24 Dec 2026, 11:05 · b8c093c<br><b>Graphics</b> 24 Dec 2026, 14:23 · d60895d</span>
     <span class="pill" id="ws-pill"><span class="dot" id="ws-dot"></span><span id="ws-text">Connecting...</span></span>
     <span class="pill" id="pad-pill"><span class="dot" id="pad-dot"></span><span id="pad-text">No Controller</span></span>
     <a id="download-html" hidden href="/ggst.html" download="ggst.html">Download offline HTML</a>
@@ -434,7 +434,7 @@
         <label>Tension % <input id="hud-meter" type="checkbox"></label>
         <label>Wall gauge <input id="hud-wall" type="checkbox"></label>
         <label>Callouts <input id="hud-calls" type="checkbox" checked></label>
-        <p class="versions"><b>Engine</b> 24 Dec 2026, 11:05 · b8c093c<br><b>Graphics</b> 24 Dec 2026, 13:58 · a314adf</p>
+        <p class="versions"><b>Engine</b> 24 Dec 2026, 11:05 · b8c093c<br><b>Graphics</b> 24 Dec 2026, 14:23 · d60895d</p>
       </div>
     </details>
     <button id="btn-reset" class="danger" title="Reset Round [R]">Reset [R]</button>
@@ -488,7 +488,7 @@
 </footer>
 
 <dialog id="training-menu" aria-labelledby="train-title">
-  <p class="versions"><b>Engine</b> 24 Dec 2026, 11:05 · b8c093c<br><b>Graphics</b> 24 Dec 2026, 13:58 · a314adf</p>
+  <p class="versions"><b>Engine</b> 24 Dec 2026, 11:05 · b8c093c<br><b>Graphics</b> 24 Dec 2026, 14:23 · d60895d</p>
 </dialog>
 
 <dialog id="net-dialog" aria-labelledby="net-title">
@@ -5607,6 +5607,8 @@ window.ggstCastArt = function(drawing) {
       return;
     }
     if (!hit || m.phase || m.style === 'hurt' || m.style === 'guard') return;
+    // What Ragna's moves throw off themselves is drawn in ragna_effects.js.
+    if (f.char === 'KAO' && Object.keys(window.ggstRagnaEffects).some(name => name.slice(4,7) === f.sprite?.slice(3,6))) return;
     const [x0,y0,x1,y1] = local(f,hit);
     const w = x1-x0, h = y1-y0, cx = (x0+x1)/2, cy = (y0+y1)/2, fill = steel[f.char];
     switch (m.fx) {
@@ -10594,27 +10596,75 @@ window.ggstCastFighter = function({ctx, poly, line, ring, joint, bounds, impact,
   }
   // A limb from joint `a` to joint `b`: along the bone as long as the bone, `long` points in the
   // drawing, and across it `thick` units to the point.
+  // One that points at the viewer is short, but never flatter than `STUB` of its length: it is then
+  // drawn over the middle between its joints.
+  const STUB = .5, shown = (length, long, thick) => { const k = Math.max(length/long,STUB*thick); return [k,(length-k*long)/2]; };
   const along = (pivot, a, b, long, thick) => {
-    const w = hang(a,b), c = Math.cos(w), n = Math.sin(w), k = Math.hypot(b[0]-a[0],b[1]-a[1])/long;
-    return (x, y) => { const u = (x-pivot[0])*thick, v = (pivot[1]-y)*k; return [a[0]+u*c-v*n,a[1]+u*n+v*c]; };
+    const w = hang(a,b), c = Math.cos(w), n = Math.sin(w), [k, off] = shown(Math.hypot(b[0]-a[0],b[1]-a[1]),long,thick);
+    return (x, y) => { const u = (x-pivot[0])*thick, v = (pivot[1]-y)*k-off; return [a[0]+u*c-v*n,a[1]+u*n+v*c]; };
   };
   // The same for a limb that is drawn in any direction, from `a0` to `b0` on its sheet.
   const between = (a0, b0, a, b, thick) => {
-    const dx = b0[0]-a0[0], dy = a0[1]-b0[1], long = Math.hypot(dx,dy), ux = dx/long, uy = dy/long, k = Math.hypot(b[0]-a[0],b[1]-a[1])/long, w = Math.atan2(b[1]-a[1],b[0]-a[0]), c = Math.cos(w), n = Math.sin(w);
-    return (x, y) => { const p = x-a0[0], q = a0[1]-y, u = (p*ux+q*uy)*k, v = (q*ux-p*uy)*thick; return [a[0]+u*c-v*n,a[1]+u*n+v*c]; };
+    const dx = b0[0]-a0[0], dy = a0[1]-b0[1], long = Math.hypot(dx,dy), ux = dx/long, uy = dy/long, [k, off] = shown(Math.hypot(b[0]-a[0],b[1]-a[1]),long,thick), w = Math.atan2(b[1]-a[1],b[0]-a[0]), c = Math.cos(w), n = Math.sin(w);
+    return (x, y) => { const p = x-a0[0], q = a0[1]-y, u = (p*ux+q*uy)*k+off, v = (q*ux-p*uy)*thick; return [a[0]+u*c-v*n,a[1]+u*n+v*c]; };
   };
   // Which drawing shows at a turn of 0 to the viewer, 90 ahead, 180 away.
-  const view = turn => { const a = Math.abs(((turn+540)%360)-180); return a < 55 ? 'front' : a < 125 ? 'side' : 'back'; };
-  window.ggstCastJoints = {RAD, lerp, clamp, paint, rigid, along, between, hang, bend, view};
+  const wrap = turn => ((turn%360)+540)%360-180, view = turn => { const a = Math.abs(wrap(turn)); return a < 45 ? 'front' : a < 135 ? 'side' : 'back'; };
+
+  /* A trunk or a head that turns all the way round, from its drawings {front, side, back}, each {art, names,
+     pivot, k, slim, tall, up}: `k` units to the point, `slim` of that across and `tall` of it upwards, raised by `up`. The side is drawn facing right.
+     A drawing lies round the body like a label. While the body turns, what is on it slides over, most in the
+     middle and not at all at the edges, and the outline goes over into that of the next drawing: where one
+     drawing takes the place of the other, both are equally wide at every height. */
+  const BAND = 10;
+  function outline({art, names, pivot, k, slim = 1, tall = 1, up = 0}) {
+    const rows = new Map(), note = (u, v) => { const i = Math.round(v/BAND), r = rows.get(i) ?? [Infinity,-Infinity]; rows.set(i,[Math.min(r[0],u),Math.max(r[1],u)]); };
+    for (const n of names) for (const [, ...rings] of art()[n]) for (const r of rings) for (let i = 0; i < r.length; i += 2) {
+      const j = (i+2)%r.length, steps = Math.ceil(Math.hypot(r[j]-r[i],r[j+1]-r[i+1])*k/4) || 1;
+      for (let s = 0; s < steps; ++s) note((lerp(r[i],r[j],s/steps)-pivot[0])*k*slim,(pivot[1]-lerp(r[i+1],r[j+1],s/steps))*k*tall+up);
+    }
+    const lo = Math.min(...rows.keys()), hi = Math.max(...rows.keys()), list = [];
+    for (let i = lo; i <= hi; ++i) list.push(rows.get(i) ?? list.at(-1));
+    // Between two bands the outline runs straight, beyond the ends it goes on as it was.
+    return v => { const t = clamp(v/BAND-lo,0,hi-lo), i = Math.min(list.length-1,Math.floor(t)), a = list[i], b = list[Math.min(list.length-1,i+1)], f = t-i, l = lerp(a[0],b[0],f), r = lerp(a[1],b[1],f); return [(l+r)/2,Math.max(1,(r-l)/2)]; };
+  }
+  function round(drawings) {
+    const lines = {}, line = seen => lines[seen] ??= outline(drawings[seen]);
+    return turn => {
+      const t = wrap(turn), a = Math.abs(t), way = t < 0 ? -1 : 1, seen = view(t), {pivot, k, slim = 1, tall = 1, up = 0} = drawings[seen], own = line(seen);
+      const past = (a-{front:0, side:90, back:180}[seen])/45, next = line(seen === 'side' ? past < 0 ? 'front' : 'back' : 'side'), e = Math.abs(past), half = e*e*(3-2*e)/2;
+      // The side is worked out facing right and turned over at the end; the others keep left and right.
+      const flip = seen === 'side' ? way : 1, slide = .5*past*(seen === 'side' ? 1 : way), other = way;
+      // A belt lies round the body: it is painted `snug` and ends at the outline.
+      const laid = most => (x, y) => {
+        const u = (x-pivot[0])*k*slim, v = (pivot[1]-y)*k*tall+up, [c, w] = own(v), [d, z] = next(v), s = clamp((u-c)/w,-most,most), inner = Math.max(0,1-s*s);
+        return [flip*(lerp(c,d*other,half)+lerp(w,z,half)*(s+slide*inner)),v];
+      };
+      return {seen, at:laid(Infinity), snug:laid(1.04)};
+    };
+  }
+  // Such a part on its joint, bowed by `angle`; what is above the joint is shortened to `short`.
+  const place = (at, joint, angle, short = 1) => { const c = Math.cos(angle), s = Math.sin(angle); return (x, y) => { const [u, v0] = at(x,y), v = v0 > 0 ? v0*short : v0; return [joint[0]+u*c-v*s,joint[1]+u*s+v*c]; }; };
+  // Joints a pose names itself are taken as they stand: `foldR` and the hand, `atR` and the foot. A knee
+  // rests on the floor, never under it.
+  function given(p, k, elbow, wrist, knee, ankle) {
+    const put = (to, from) => { to[0] = from[0]; to[1] = from[1]; };
+    if (p['fold'+k]) { put(elbow,p['fold'+k]); put(wrist,p['hand'+k]); }
+    if (p['at'+k]) { put(knee,p['at'+k]); put(ankle,p['foot'+k]); }
+    knee[1] = Math.max(8,knee[1]);
+  }
+  window.ggstCastJoints = {RAD, lerp, clamp, paint, rigid, along, between, hang, bend, given, view, round, place};
 })();
 
 /* Ragna on joints. The drawing of the front gives his trunk, his face and the hakama, the
    split parts give arms, legs, boots and the trunk and head from the side and from behind.
    A pose is in units, x ahead of his place and y up: {hips, lean, turn, look, nod, handR, handL,
-   footR, footL, gripR, gripL, weapon}. `turn` and `look` are 0 to the viewer, 90 ahead, 180 away. */
+   footR, footL, gripR, gripL, weapon}. `turn` and `look` are 0 to the viewer, 90 ahead, 180 away and 270 back,
+   any angle between them too. `foldR` and `atR` name the places of elbow and knee where they are known,
+   `near` the limbs that come towards the viewer: 'R' and 'L' for arms, 'Rfoot' and 'Lfoot' for legs. */
 (() => {
   'use strict';
-  const {RAD, lerp, clamp, paint, rigid, along, hang, bend, view} = window.ggstCastJoints, SHEET = 4.84, FLOOR = 1412, MIDDLE = 738;
+  const {RAD, lerp, clamp, paint, rigid, along, hang, bend, given, view, round, place} = window.ggstCastJoints, SHEET = 4.84, FLOOR = 1412, MIDDLE = 738;
   // On the sheet of the front: where the belts cross, the nape and the shoulders.
   const BELT = [738,985], NAPE = [745,560], SHOULDER = {R:[640,640], L:[842,628]}, HIP = {R:[690,1000], L:[800,1000]};
   // From joint to joint. On the sheets the parts lie pulled apart: a limb ends in the middle of its round end.
@@ -10625,13 +10675,11 @@ window.ggstCastFighter = function({ctx, poly, line, ring, joint, bounds, impact,
     const lean = -(p.lean ?? 0)*RAD, {hips} = p, c = Math.cos(lean), s = Math.sin(lean), // Bowed towards the viewer the trunk looks shorter: `short` is what is left of it.
       on = ([x,y0]) => { const y = y0*(p.short ?? 1); return [hips[0]+x*c-y*s,hips[1]+x*s+y*c]; }, turn = p.turn ?? 0;
     // Turned to the side both shoulders come to the middle of the trunk.
-    const flat = Math.cos(turn*RAD), root = (from, w) => { const own = [(from[0]-BELT[0])/SHEET,(BELT[1]-from[1])/SHEET]; return [own[0]*lerp(w,1,Math.abs(flat))*(flat < 0 ? -1.08 : 1),own[1]]; };
+    const flat = Math.cos(turn*RAD), root = from => { return [(from[0]-BELT[0])/SHEET*flat,(BELT[1]-from[1])/SHEET]; };
     const body = {hips, lean, turn, on, nape:on([(NAPE[0]-BELT[0])/SHEET,TRUNK])};
     for (const k of ['R','L']) {
-      const shoulder = on(root(SHOULDER[k],.15)), [elbow, wrist] = bend(shoulder,p['hand'+k],LONG.upper,LONG.fore,p['elbow'+k] ?? -1), hip = [hips[0]+(HIP[k][0]-BELT[0])/SHEET*lerp(.45,1,Math.abs(flat)),hips[1]-3], [knee, ankle] = bend(hip,p['foot'+k],LONG.thigh,LONG.shin,p['knee'+k] ?? 1,1.7);
-      // A pose may say where the knee is; it rests on the floor, never under it.
-      if (p['at'+k]) { knee[0] = p['at'+k][0]; knee[1] = p['at'+k][1]; }
-      knee[1] = Math.max(8,knee[1]);
+      const shoulder = on(root(SHOULDER[k])), [elbow, wrist] = bend(shoulder,p['hand'+k],LONG.upper,LONG.fore,p['elbow'+k] ?? -1), hip = [hips[0]+(HIP[k][0]-BELT[0])/SHEET*flat,hips[1]-3], [knee, ankle] = bend(hip,p['foot'+k],LONG.thigh,LONG.shin,p['knee'+k] ?? 1,1.7);
+      given(p,k,elbow,wrist,knee,ankle);
       const way = hang(elbow,wrist)+(p['wrist'+k] ?? 0)*RAD;
       body[k] = {shoulder, elbow, wrist, hip, knee, ankle, way, fist:[wrist[0]+Math.sin(way)*7,wrist[1]-Math.cos(way)*7]};
     }
@@ -10652,43 +10700,49 @@ window.ggstCastFighter = function({ctx, poly, line, ring, joint, bounds, impact,
   function limb(ctx, body, k, colors, p) {
     const s = k === 'R' ? 'r' : 'l', art = split(), {shoulder, elbow, wrist, way} = body[k], pin = n => turns()[`arms/${n}-${s}`];
     const upper = along(pin('upper-arm'),shoulder,elbow,DRAWN.upper,THICK), fore = along(pin('forearm'),elbow,wrist,DRAWN.fore,THICK), hold = p['grip'+k] ?? 'fist';
-    // The round end of the forearm lies under the sleeve of the upper arm, the hand under the cuff.
-    paint(ctx,art,[`hands/${hold}-hand-${s}`],rigid(turns()[`hands/${hold}-hand-${s}`],wrist,way,THICK),colors);
-    paint(ctx,art,[`arms/forearm-${s}`,`arms/lower-sleeve-${s}`,`arms/cuff-${s}`],fore,colors);
-    paint(ctx,art,[`arms/upper-arm-${s}`,`arms/sleeve-${s}`,`arms/arm-strap-${s}`,`arms/shoulder-${s}`],upper,colors);
+    // The round end of the forearm lies under the sleeve of the upper arm, the hand under the cuff. An arm that
+    // comes towards the viewer, `near`, is painted the other way round: the hand is on top.
+    const parts = [() => paint(ctx,art,[`hands/${hold}-hand-${s}`],rigid(turns()[`hands/${hold}-hand-${s}`],wrist,way,THICK),colors),
+      () => paint(ctx,art,[`arms/forearm-${s}`,`arms/lower-sleeve-${s}`,`arms/cuff-${s}`],fore,colors),
+      () => paint(ctx,art,[`arms/upper-arm-${s}`,`arms/sleeve-${s}`,`arms/arm-strap-${s}`,`arms/shoulder-${s}`],upper,colors)];
+    for (const part of p.near?.includes(k) ? parts.reverse() : parts) part();
   }
   function leg(ctx, body, k, colors, p) {
     const s = k === 'R' ? 'r' : 'l', art = split(), {hip, knee, ankle} = body[k], pt = turns()[`legs-hakama/thigh-${s}`], ps = turns()[`legs-hakama/shin-${s}`], kt = LONG.thigh/DRAWN.thigh, ks = LONG.shin/DRAWN.shin;
-    const own = p['boot'+k] === 'side' ? 'r' : s, boot = {r:[20,588], l:[178,606]}[own];
-    paint(ctx,art,[`legs-hakama/shin-${s}`,`legs-hakama/trouser-hem-${s}`],rigid(ps,knee,hang(knee,ankle),ks),colors);
-    paint(ctx,art,[`legs-hakama/thigh-${s}`],rigid(pt,hip,hang(hip,knee),kt),colors);
-    paint(ctx,art,[`legs-hakama/boot-${own}`],rigid(boot,ankle,(p['tread'+k] ?? 0)*RAD,1/SHEET,p['toes'+k] ?? 1),colors);
+    paint(ctx,art,[`legs-hakama/shin-${s}`,`legs-hakama/trouser-hem-${s}`],along(ps,knee,ankle,DRAWN.shin,ks),colors);
+    paint(ctx,art,[`legs-hakama/thigh-${s}`],along(pt,hip,knee,DRAWN.thigh,kt),colors);
+    boot(ctx,body,k,colors,p);
+  }
+  function boot(ctx, body, k, colors, p) {
+    const own = p['boot'+k] === 'side' || k === 'R' ? 'r' : 'l', at = {r:[20,588], l:[178,606]}[own];
+    paint(ctx,split(),[`legs-hakama/boot-${own}`],rigid(at,body[k].ankle,(p['tread'+k] ?? 0)*RAD,1/SHEET,p['toes'+k] ?? 1),colors);
   }
   /* With his legs apart the hakama is two wide trouser legs. Each runs along its leg over the knee
      and ends above the ankle, square to the shin, as wide as its panel is drawn. */
   function trouser(ctx, body, k, colors) {
-    const {hip, knee, ankle} = body[k], end = [lerp(knee[0],ankle[0],.86),lerp(knee[1],ankle[1],.86)], top = [hip[0],hip[1]+7], over = [knee[0]*1.7-(top[0]+end[0])*.35,knee[1]*1.7-(top[1]+end[1])*.35], middle = k === 'R' ? 1016 : 1319;
+    const {hip, knee, ankle} = body[k], top = [hip[0],hip[1]+7], shin = [lerp(knee[0],ankle[0],.86),lerp(knee[1],ankle[1],.86)],
+      // Of a leg that points at the viewer the cloth still hangs down a hand's breadth.
+      end = [shin[0],shin[1]-Math.max(0,42-Math.hypot(shin[0]-top[0],shin[1]-top[1]))], over = [knee[0]*1.7-(top[0]+end[0])*.35,knee[1]*1.7-(top[1]+end[1])*.35], middle = k === 'R' ? 1016 : 1319;
     paint(ctx,split(),[k === 'R' ? 'legs-hakama/front-left' : 'legs-hakama/front-right'],(x, y) => {
       const t = clamp((y+6)/439,0,1), a = (1-t)*(1-t), b = 2*t*(1-t), c = t*t, at = [top[0]*a+over[0]*b+end[0]*c,top[1]*a+over[1]*b+end[1]*c], dx = (over[0]-top[0])*(1-t)+(end[0]-over[0])*t, dy = (over[1]-top[1])*(1-t)+(end[1]-over[1])*t, long = Math.hypot(dx,dy) || 1, u = (x-middle)/SHEET*.98;
       return [at[0]-dy/long*u,at[1]+dx/long*u];
     },colors);
   }
+  const wide = TRUNK/300*.98, trunks = round({
+    front:{art:drawing, names:['shirt','coat'], pivot:BELT, k:1/SHEET}, side:{art:split, names:['torsos/side-shirt','torsos/side-coat'], pivot:[0,300], k:wide, slim:.94, tall:.93}, back:{art:split, names:['torsos/back-shirt','torsos/back-coat'], pivot:[359,300], k:wide, slim:.8, tall:.93}});
+  const heads = round({
+    front:{art:drawing, names:['face'], pivot:NAPE, k:1/SHEET}, side:{art:split, names:['head-side/head','head-side/hair'], pivot:[760,606], k:1/SHEET, up:-8}, back:{art:split, names:['head-back/head','head-back/hair'], pivot:[759,606], k:1/SHEET, up:-8}});
   function trunk(ctx, body, colors, short = 1) {
-    const seen = view(body.turn), {hips, lean} = body;
-    // What lies above the belts goes down with the shorter trunk.
-    const low = (at, belt) => (x, y) => at(x,y < belt ? belt+(y-belt)*short : y);
-    if (seen === 'front') return paint(ctx,drawing(),['shirt','coat','harness'],low(rigid(BELT,hips,lean,1/SHEET),BELT[1]),colors);
-    const mid = seen === 'side' ? [0,300] : [359,300], k = TRUNK/300, way = body.turn < 0 ? -1 : 1;
-    const whole = low(rigid(mid,hips,lean,k*.98,seen === 'side' ? way : 1),mid[1]), slim = seen === 'back' ? .8 : .94, at = (x, y) => whole(mid[0]+(x-mid[0])*slim,y);
+    const {seen, at:turned, snug} = trunks(body.turn), at = place(turned,body.hips,body.lean,short);
+    if (seen === 'front') return paint(ctx,drawing(),['shirt','coat','harness'],at,colors);
     paint(ctx,split(),['shirt','coat'].map(n => `torsos/${seen}-${n}`),at,colors);
     // The buckles and holes of the belts are at the front: here only the first pieces, the bare strap.
-    paint(ctx,split(),['strap','waist-belt','cross-belt'].map(n => `torsos/${seen}-${n}`),at,colors,3);
+    paint(ctx,split(),['strap','waist-belt','cross-belt'].map(n => `torsos/${seen}-${n}`),place(snug,body.hips,body.lean,short),colors,3);
   }
   function head(ctx, body, p, colors) {
-    const seen = view(p.look ?? body.turn), k = 1/SHEET, tilt = body.lean*.35-(p.nod ?? 0)*RAD, at = [body.nape[0],body.nape[1]], back = (p.look ?? body.turn) < 0 ? -1 : 1;
-    if (seen === 'back') return paint(ctx,split(),['head-back/head','head-back/hair','head-back/collar'],rigid([759,606],at,tilt,k*1.02),colors);
-    if (view(body.turn) !== 'front') return paint(ctx,split(),['head-side/collar','head-side/head','head-side/ear','head-side/hair'],rigid([760,606],at,tilt,k*1.02,back),colors);
-    paint(ctx,drawing(),['face'],rigid(NAPE,at,tilt,k,1),colors);
+    const {seen, at:turned} = heads(p.look ?? body.turn), at = place(turned,body.nape,body.lean*.35-(p.nod ?? 0)*RAD);
+    if (seen === 'front') return paint(ctx,drawing(),['face'],at,colors);
+    paint(ctx,split(),(seen === 'back' ? ['head','hair','collar'] : ['collar','head','ear','hair']).map(n => `head-${seen}/${n}`),at,colors);
   }
   function arms(ctx, body, p, colors, near) { for (const k of near) limb(ctx,body,k,colors,p); }
   function weapon(ctx, body, p, colors) {
@@ -10718,7 +10772,7 @@ window.ggstCastFighter = function({ctx, poly, line, ring, joint, bounds, impact,
     if (p.slung) paint(ctx,drawing(),['blood-scythe','coat-straps','sword-arm'],rigid(BELT,body.hips,body.lean,1/SHEET),colors);
     const legs = p.legs ?? ['R','L'];
     if (p.robe) { for (const k of legs) leg(ctx,body,k,colors,p); paint(ctx,drawing(),['hakama','folds'],cloth(body,p),colors); }
-    else for (const k of legs) { if (!p.veil?.includes(k)) leg(ctx,body,k,colors,p); trouser(ctx,body,k,colors); }
+    else for (const k of legs) { if (!p.veil?.includes(k)) leg(ctx,body,k,colors,p); trouser(ctx,body,k,colors); if (p.near?.includes(k+'foot')) boot(ctx,body,k,colors,p); }
     trunk(ctx,body,colors,p.short);
     if (!p.weapon || first) { head(ctx,body,p,colors); arms(ctx,body,p,colors,before); }
     else { head(ctx,body,p,colors); weapon(ctx,body,p,colors); arms(ctx,body,p,colors,before); }
@@ -10851,19 +10905,24 @@ window.ggstCastFighter = function({ctx, poly, line, ring, joint, bounds, impact,
    is one of ragna_rig.js, with {drawn, carry} for the sword and `flow` for the coat. */
 (() => {
   'use strict';
-  const {RAD, lerp, clamp, paint, rigid, along, hang, bend, view} = window.ggstCastJoints, SHEET = 4.95, FLOOR = 1428, MIDDLE = 765;
+  const {RAD, lerp, clamp, paint, rigid, along, hang, bend, given, view, round, place} = window.ggstCastJoints, SHEET = 4.7, FLOOR = 1428, MIDDLE = 723;
   // On the sheet of the front: the middle of the belts, the nape, shoulders and hips.
   const BELT = [795,905], NAPE = [745,612], SHOULDER = {R:[628,690], L:[902,682]}, HIP = {R:[748,935], L:[850,935]};
-  const LONG = {upper:33, fore:27, thigh:43, shin:43}, DRAWN = {upper:173, fore:131, thigh:174, shin:180}, THICK = .195, TRUNK = (BELT[1]-NAPE[1])/SHEET;
+  const LONG = {upper:34.8, fore:28.4, thigh:45.3, shin:45.3}, DRAWN = {upper:173, fore:131, thigh:174, shin:180}, THICK = .205, TRUNK = (BELT[1]-NAPE[1])/SHEET;
   const drawing = () => window.ggstInkArt.JHN, split = () => window.ggstInkArt.JHN_X, turns = () => window.ggstInkPivots.JHN_X;
 
+  /* How far a limb gives way: a pose keeps to his own length but for a little, `give` lets it reach further. */
+  const GIVE = 1.12;
+
   function solve(p) {
-    const lean = -(p.lean ?? 0)*RAD, {hips} = p, c = Math.cos(lean), s = Math.sin(lean), on = ([x,y]) => [hips[0]+x*c-y*s,hips[1]+x*s+y*c], turn = p.turn ?? 0, flat = Math.cos(turn*RAD);
-    const root = from => on([(from[0]-BELT[0]+22)/SHEET*lerp(.15,1,Math.abs(flat))*(flat < 0 ? -1.1 : 1)-22/SHEET,(BELT[1]-from[1])/SHEET]), body = {hips, lean, turn, on, nape:on([(NAPE[0]-BELT[0])/SHEET,TRUNK])};
+    const lean = -(p.lean ?? 0)*RAD, {hips} = p, c = Math.cos(lean), s = Math.sin(lean), give = p.give ?? GIVE,
+      // Bowed towards the viewer the trunk looks shorter: `short` is what is left of it.
+      on = ([x,y0]) => { const y = y0*(p.short ?? 1); return [hips[0]+x*c-y*s,hips[1]+x*s+y*c]; }, turn = p.turn ?? 0, flat = Math.cos(turn*RAD);
+    const root = from => on([(from[0]-BELT[0]+22)/SHEET*flat-22/SHEET*Math.max(0,flat),(BELT[1]-from[1])/SHEET]), body = {hips, lean, turn, on, nape:on([(NAPE[0]-BELT[0])/SHEET,TRUNK])};
     for (const k of ['R','L']) {
-      const shoulder = root(SHOULDER[k]), [elbow, wrist] = bend(shoulder,p['hand'+k],LONG.upper,LONG.fore,p['elbow'+k] ?? -1), hip = [hips[0]+(HIP[k][0]-BELT[0])/SHEET*lerp(.45,1,Math.abs(flat)),hips[1]-6], [knee, ankle] = bend(hip,p['foot'+k],LONG.thigh,LONG.shin,p['knee'+k] ?? 1), way = hang(elbow,wrist)+(p['wrist'+k] ?? 0)*RAD;
-      // A knee rests on the floor, never under it.
-      knee[1] = Math.max(8,knee[1]);
+      const shoulder = root(SHOULDER[k]), [elbow, wrist] = bend(shoulder,p['hand'+k],LONG.upper,LONG.fore,p['elbow'+k] ?? -1,give), hip = [hips[0]+(HIP[k][0]-BELT[0])/SHEET*flat,hips[1]-6], [knee, ankle] = bend(hip,p['foot'+k],LONG.thigh,LONG.shin,p['knee'+k] ?? 1,give);
+      given(p,k,elbow,wrist,knee,ankle);
+      const way = hang(elbow,wrist)+(p['wrist'+k] ?? 0)*RAD;
       body[k] = {shoulder, elbow, wrist, hip, knee, ankle, way, fist:[wrist[0]+Math.sin(way)*7,wrist[1]-Math.cos(way)*7]};
     }
     return body;
@@ -10878,43 +10937,55 @@ window.ggstCastFighter = function({ctx, poly, line, ring, joint, bounds, impact,
   }
   function limb(ctx, body, k, colors, p) {
     const s = k === 'R' ? 'r' : 'l', art = split(), {shoulder, elbow, wrist, way} = body[k], pin = n => turns()[`arms/${n}-${s}`], hold = p['grip'+k] ?? 'fist', hand = turns()[`hands/${hold}-hand-${s}`];
-    if (hold === 'card') paint(ctx,art,[`hands/card-${s}`],rigid(hand,wrist,way,THICK),colors);
-    paint(ctx,art,[`hands/${hold}-hand-${s}`,...(hold === 'card' ? [`hands/index-${s}`] : [])],rigid(hand,wrist,way,THICK),colors);
-    paint(ctx,art,[`arms/forearm-${s}`,`arms/lower-sleeve-${s}`,`arms/cuff-${s}`],along(pin('forearm'),elbow,wrist,DRAWN.fore,THICK),colors);
-    paint(ctx,art,[`arms/upper-arm-${s}`,`arms/sleeve-${s}`,`arms/arm-strap-${s}`,`arms/shoulder-${s}`],along(pin('upper-arm'),shoulder,elbow,DRAWN.upper,THICK),colors);
+    // An arm that comes towards the viewer, `near`, is painted the other way round: the hand is on top.
+    const parts = [() => paint(ctx,art,[...(hold === 'card' ? [`hands/card-${s}`] : []),`hands/${hold}-hand-${s}`,...(hold === 'card' ? [`hands/index-${s}`] : [])],rigid(hand,wrist,way,THICK),colors),
+      () => paint(ctx,art,[`arms/forearm-${s}`,`arms/lower-sleeve-${s}`,`arms/cuff-${s}`],along(pin('forearm'),elbow,wrist,DRAWN.fore,THICK),colors),
+      () => paint(ctx,art,[`arms/upper-arm-${s}`,`arms/sleeve-${s}`,`arms/arm-strap-${s}`,`arms/shoulder-${s}`],along(pin('upper-arm'),shoulder,elbow,DRAWN.upper,THICK),colors)];
+    for (const part of p.near?.includes(k) ? parts.reverse() : parts) part();
   }
   function leg(ctx, body, k, colors, p) {
-    const s = k === 'R' ? 'r' : 'l', art = split(), {hip, knee, ankle} = body[k], shoe = {R:[-6,592], L:[168,578]}[k];
-    paint(ctx,art,[`legs/shoe-${s}`],rigid(shoe,ankle,(p['tread'+k] ?? 0)*RAD,1/SHEET,p['toes'+k] ?? 1),colors);
-    paint(ctx,art,[`legs/thigh-${s}`],along(turns()[`legs/thigh-${s}`],hip,knee,DRAWN.thigh,THICK),colors);
-    paint(ctx,art,[`legs/shin-${s}`,`legs/trouser-hem-${s}`],along(turns()[`legs/shin-${s}`],knee,ankle,DRAWN.shin,THICK),colors);
+    const s = k === 'R' ? 'r' : 'l', art = split(), {hip, knee, ankle} = body[k], own = p['boot'+k] === 'side' ? 'l' : s, shoe = {r:[-6,634], l:[168,597]}[own];
+    const parts = [() => paint(ctx,art,[`legs/shoe-${own}`],rigid(shoe,ankle,(p['tread'+k] ?? 0)*RAD,1/SHEET,p['toes'+k] ?? 1),colors),
+      () => paint(ctx,art,[`legs/thigh-${s}`],along(turns()[`legs/thigh-${s}`],hip,knee,DRAWN.thigh,THICK),colors),
+      () => paint(ctx,art,[`legs/shin-${s}`,`legs/trouser-hem-${s}`],along(turns()[`legs/shin-${s}`],knee,ankle,DRAWN.shin,THICK),colors)];
+    for (const part of p.near?.includes(k+'foot') ? parts.reverse() : parts) part();
   }
-  function trunk(ctx, body, colors) {
-    const seen = view(body.turn), {hips, lean} = body;
-    if (seen === 'front') return paint(ctx,drawing(),['chest','lapels','double-belt'],rigid(BELT,hips,lean,1/SHEET),colors);
-    const at = rigid(seen === 'side' ? [0,262] : [400,262],hips,lean,1/SHEET*1.08,seen === 'side' && body.turn < 0 ? -1 : 1);
+  const trunks = round({
+    front:{art:drawing, names:['chest','lapels'], pivot:BELT, k:1/SHEET}, side:{art:split, names:['torsos/side-chest','torsos/side-coat'], pivot:[0,262], k:1.08/SHEET, tall:.93}, back:{art:split, names:['torsos/back-chest','torsos/back-coat'], pivot:[400,262], k:1.08/SHEET, tall:.93}});
+  const heads = round({
+    front:{art:drawing, names:['head'], pivot:NAPE, k:1/SHEET}, side:{art:split, names:['head-side/head','head-side/hair'], pivot:[745,606], k:1/SHEET, up:-5}, back:{art:split, names:['head-back/head','head-back/hair'], pivot:[745,606], k:1/SHEET, up:-5}});
+  // The hats lie under each other on their sheet, the one of the front where it belongs.
+  const hats = round({
+    front:{art:drawing, names:['hat'], pivot:NAPE, k:1/SHEET}, side:{art:split, names:['hats/hat-side'], pivot:[752,813], k:1/SHEET, up:7}, back:{art:split, names:['hats/hat-back'], pivot:[762,1020], k:1/SHEET, up:7}});
+  function trunk(ctx, body, colors, short = 1) {
+    const {seen, at:turned, snug} = trunks(body.turn), at = place(turned,body.hips,body.lean,short);
+    if (seen === 'front') return paint(ctx,drawing(),['chest','lapels','double-belt'],at,colors);
     paint(ctx,split(),['chest','coat'].map(n => `torsos/${seen}-${n}`),at,colors);
     // The buckles and holes of the belts are at the front: here only the bare straps.
-    paint(ctx,split(),['belt','wide-belt'].map(n => `torsos/${seen}-${n}`),at,colors,3);
+    paint(ctx,split(),['belt','wide-belt'].map(n => `torsos/${seen}-${n}`),place(snug,body.hips,body.lean,short),colors,3);
     paint(ctx,split(),['collar','pins'].map(n => `torsos/${seen}-${n}`),at,colors);
   }
   function head(ctx, body, p, colors) {
-    const turned = p.look ?? body.turn, seen = view(turned), tilt = body.lean*.35-(p.nod ?? 0)*RAD, k = 1/SHEET, flip = turned < 0 ? -1 : 1, up = seen === 'front' ? 0 : 9, at = pivot => rigid(pivot,[body.nape[0]-Math.sin(body.lean)*up,body.nape[1]+Math.cos(body.lean)*up],tilt,k,seen === 'side' ? flip : 1);
-    if (seen === 'front') return paint(ctx,drawing(),['head','hat'],at(NAPE),colors);
-    paint(ctx,split(),(seen === 'side' ? ['head','hair','ear','sunglasses'] : ['head','sunglasses','hair']).map(n => `head-${seen}/${n}`),at([745,606]),colors);
-    // The hats lie under each other on their sheet, the one of the front where it belongs.
-    paint(ctx,split(),[`hats/hat-${seen}`],at([seen === 'side' ? 752 : 762,606+(seen === 'side' ? 207 : 414)]),colors);
+    const look = p.look ?? body.turn, {seen, at:turned} = heads(look), tilt = body.lean*.35-(p.nod ?? 0)*RAD, at = place(turned,body.nape,tilt), hat = place(hats(look).at,body.nape,tilt);
+    if (seen === 'front') { paint(ctx,drawing(),['head'],at,colors); return paint(ctx,drawing(),['hat'],hat,colors); }
+    paint(ctx,split(),(seen === 'side' ? ['head','hair','ear','sunglasses'] : ['head','sunglasses','hair']).map(n => `head-${seen}/${n}`),at,colors);
+    paint(ctx,split(),[`hats/hat-${seen}`],hat,colors);
   }
+  // `size` is how thick the sword is drawn, `long` how much longer than that; the hilt keeps its shape.
   function sword(ctx, body, p, colors) {
     if (!p.weapon) return;
-    const {angle = 0, hand = 'R', drawn, carry = 0, size = 1/SHEET} = p.weapon, turn = angle*RAD, art = split(), grip = [80+carry,104], other = hand === 'R' ? 'L' : 'R';
-    if (!drawn) return paint(ctx,art,['sword/sheathed-scabbard','sword/sheathed-hilt'],rigid([80+carry,220],body[hand].fist,turn,size),colors);
-    paint(ctx,art,['sword/drawn-blade','sword/drawn-hilt'],rigid(grip,body[hand].fist,turn,size),colors);
-    if (p.weapon.scabbard != null) paint(ctx,art,['sword/scabbard'],rigid([185,0],body[other].fist,p.weapon.scabbard*RAD,1/SHEET),colors);
+    const {angle = 0, hand = 'R', drawn, carry = 0, size = 1/SHEET, long = 1} = p.weapon, turn = angle*RAD, art = split(), stretch = (at, from) => (x, y) => at(x > from ? from+(x-from)*long : x,y);
+    if (!drawn) return paint(ctx,art,['sword/sheathed-scabbard','sword/sheathed-hilt'],stretch(rigid([80+carry,220],body[hand].fist,turn,size),168),colors);
+    paint(ctx,art,['sword/drawn-blade','sword/drawn-hilt'],stretch(rigid([80+carry,104],body[hand].fist,turn,size),168),colors);
+  }
+  // The empty scabbard in his other hand: `scabbard` is the way from its mouth to its end.
+  function sheath(ctx, body, p, colors) {
+    const {hand = 'R', drawn, scabbard, scabbardHand = hand === 'R' ? 'L' : 'R', long = 1} = p.weapon ?? {}, at = scabbard != null && rigid([185,0],body[scabbardHand].fist,scabbard*RAD,1/SHEET);
+    if (drawn && at) paint(ctx,split(),['sword/scabbard'],(x, y) => at(185+(x-185)*long,y),colors);
   }
 
   function draw(ctx, p, {colors = {}} = {}) {
-    const body = solve(p), seen = view(body.turn), behind = seen === 'back' ? ['R','L'] : p.back ?? ['R'], before = ['R','L'].filter(k => !behind.includes(k)), D = drawing();
+    const body = solve(p), seen = view(body.turn), there = k => !p.hide?.includes(k), behind = (seen === 'back' ? ['R','L'] : p.back ?? ['R']).filter(there), before = ['R','L'].filter(k => there(k) && !(seen === 'back' ? ['R','L'] : p.back ?? ['R']).includes(k)), D = drawing();
     /* At rest he stands as he is drawn. All of it lies on the trunk, the hem of the coat sways, trousers
        and shoes stay on the floor. */
     if (p.rest) {
@@ -10925,14 +10996,19 @@ window.ggstCastFighter = function({ctx, poly, line, ring, joint, bounds, impact,
     }
     const back = seen === 'back', side = seen === 'side', fall = drape(body,p);
     if (!back) paint(ctx,D,['coat-lining'],fall,colors);
+    if (!p.weapon?.scabbardBefore) sheath(ctx,body,p,colors);
     if (p.weapon && !p.weapon.before) sword(ctx,body,p,colors);
     for (const k of behind) limb(ctx,body,k,colors,p);
-    for (const k of ['R','L']) leg(ctx,body,k,colors,p);
+    const legs = (p.legs ?? ['R','L']).filter(k => !p.veil?.includes(k)), ahead = k => p.near?.includes(k+'foot');
+    for (const k of legs) if (!ahead(k)) leg(ctx,body,k,colors,p);
     // From behind the whole back of the coat hangs before his legs, from the side the panel of that side.
-    if (back) paint(ctx,split(),['coat-panels/coat-back'],drape(body,p,1505,900),colors);
+    if (back) for (const flip of [-1,1]) paint(ctx,split(),['coat-panels/coat-back'],drape(body,p,1510,790,flip),colors);
     else if (side) paint(ctx,D,['coat-panels'],drape(body,p,700,905),colors,4);
     else paint(ctx,D,['coat-panels'],fall,colors);
-    trunk(ctx,body,colors); head(ctx,body,p,colors);
+    // A leg that comes towards the viewer lies before the coat.
+    for (const k of legs) if (ahead(k)) leg(ctx,body,k,colors,p);
+    trunk(ctx,body,colors,p.short); head(ctx,body,p,colors);
+    if (p.weapon?.scabbardBefore) sheath(ctx,body,p,colors);
     if (p.weapon?.before) sword(ctx,body,p,colors);
     for (const k of before) limb(ctx,body,k,colors,p);
     return body;
@@ -10941,8 +11017,8 @@ window.ggstCastFighter = function({ctx, poly, line, ring, joint, bounds, impact,
   // A pose of cast_moves.js as one of these: the sword is in his right hand, by its middle or the hilt.
   // Once it is drawn the other hand holds the empty scabbard, its end up behind him.
   function fromMove(m) {
-    const foot = ([x, y]) => [x,y+10], tread = q => -(q[2] ?? 0), armed = m.sword != null;
-    const p = {hips:[m.x+3,m.h*1.06], lean:m.tilt, handR:m.hand.slice(0,2), handL:m.offhand.slice(0,2), footL:foot(m.foot), footR:foot(m.support), treadL:tread(m.foot), treadR:tread(m.support), toesR:/run|walk|step/.test(m.style) ? -1 : 1, flow:(m.flow ?? 0)*.5, back:m.hand[0] > m.x+12 ? [] : ['R']};
+    const foot = ([x, y]) => [x,y+6], tread = q => -(q[2] ?? 0), armed = m.sword != null;
+    const p = {give:1.2, hips:[m.x+3,m.h*1.11], lean:m.tilt, handR:m.hand.slice(0,2), handL:m.offhand.slice(0,2), footL:foot(m.foot), footR:foot(m.support), treadL:tread(m.foot), treadR:tread(m.support), toesR:/run|walk|step/.test(m.style) ? -1 : 1, flow:(m.flow ?? 0)*.5, back:m.hand[0] > m.x+12 ? [] : ['R']};
     if (armed) Object.assign(p,{gripR:'grip', weapon:{angle:-m.sword, drawn:!!m.drawn, carry:(m.carry ?? 0)*SHEET*.9, before:m.hand[0] > m.x+12, size:Math.min(.24,((m.length ?? 104)+12)/(m.drawn ? 480 : 488)), scabbard:m.drawn ? 160 : null}, ...m.drawn ? {gripL:'grip'} : {}});
     if (m.style === 'idle') Object.assign(p,{rest:true, hips:[(BELT[0]-MIDDLE)/SHEET,(FLOOR-BELT[1])/SHEET+(m.h-92)*.5], lean:(m.tilt+4)*.4, flow:((m.flow ?? 6)-6)*.3});
     return p;
@@ -10955,17 +11031,24 @@ window.ggstCastFighter = function({ctx, poly, line, ring, joint, bounds, impact,
    stoop in which he is drawn. */
 (() => {
   'use strict';
-  const {RAD, lerp, clamp, paint, rigid, between, bend, hang} = window.ggstCastJoints, SHEET = 5.75, FLOOR = 1493, MIDDLE = 735, K = 1/SHEET;
+  const {RAD, lerp, clamp, paint, rigid, between, bend, given, hang, round, place, view} = window.ggstCastJoints, SHEET = 5.75, FLOOR = 1493, MIDDLE = 735, K = 1/SHEET;
   const LONG = {upper:40, fore:37, thigh:38, shin:42}, STOOP = 25, drawing = () => window.ggstInkArt.FAU, extra = () => window.ggstInkArt.FAU_X, pin = n => window.ggstInkPivots.FAU[n], home = ([x, y]) => [(x-MIDDLE)*K,(FLOOR-y)*K];
   const TRUNK = ['chest','tunic','pocket'], HEAD = ['neck','head','hair','paper-bag','eye-glow'];
+
+  /* His head is drawn from three sides. Of his trunk there is one drawing, turned half ahead: turned to
+     the other side it is mirrored, from behind it goes without what hangs on his chest. */
+  const heads = round({
+    front:{art:drawing, names:['head','paper-bag'], pivot:pin('neck'), k:K}, side:{art:extra, names:['head-side/head','head-side/paper-bag'], pivot:pin('neck'), k:K}, back:{art:extra, names:['head-back/head','head-back/paper-bag'], pivot:pin('neck'), k:K}});
+  const facing = turn => ((turn%360)+540)%360-180 < -20 ? -1 : 1;
 
   // An elbow that would lie in the floor bends to the other side.
   const above = (shoulder, hand, side) => { const [one, two] = [side,-side].map(q => bend(shoulder,hand,LONG.upper,LONG.fore,q,2.2)); return one[0][1] < 6 && two[0][1] > one[0][1] ? two : one; };
   function solve(p) {
-    const lean = -(p.lean ?? 0)*RAD, {hips} = p, belt = pin('pelvis'), on = rigid(belt,hips,lean,K), body = {hips, lean, on, nape:on(...pin('neck'))};
-    for (const [k, s] of [['R','r'],['L','l']]) {
-      const shoulder = on(...pin('upper-arm-'+s)), side = p['elbow'+k] ?? (k === 'R' && p.handR[0] > shoulder[0]+8 ? -1 : 1), [elbow, wrist] = above(shoulder,p['hand'+k],side), thigh = pin('thigh-'+s), hip = [hips[0]+(thigh[0]-belt[0])*K,hips[1]+(belt[1]-thigh[1])*K], [knee, ankle] = bend(hip,p['foot'+k],LONG.thigh,LONG.shin,p['knee'+k] ?? 1,1.6);
-      knee[1] = Math.max(7,knee[1]); let way = hang(elbow,wrist)+(p['wrist'+k] ?? 0)*RAD;
+    const lean = -(p.lean ?? 0)*RAD, {hips} = p, belt = pin('pelvis'), turn = p.turn ?? 0, ahead = facing(turn), on = rigid(belt,hips,lean,K,ahead), swap = (view(turn) === 'back') !== (ahead < 0), body = {hips, lean, turn, ahead, on, nape:on(...pin('neck'))};
+    // Seen from behind, or facing the other way, his shoulders and hips change sides.
+    for (const [k, s] of swap ? [['R','l'],['L','r']] : [['R','r'],['L','l']]) {
+      const shoulder = on(...pin('upper-arm-'+s)), side = p['elbow'+k] ?? (k === 'R' && p.handR[0] > shoulder[0]+8 ? -1 : 1), [elbow, wrist] = above(shoulder,p['hand'+k],side), thigh = pin('thigh-'+s), hip = [hips[0]+(thigh[0]-belt[0])*K*ahead,hips[1]+(belt[1]-thigh[1])*K], [knee, ankle] = bend(hip,p['foot'+k],LONG.thigh,LONG.shin,p['knee'+k] ?? 1,1.6);
+      given(p,k,elbow,wrist,knee,ankle); let way = hang(elbow,wrist)+(p['wrist'+k] ?? 0)*RAD;
       // Near the floor the long hand lies flat on it.
       if (p['grip'+k] !== 'fist' && Math.cos(way) > 0 && wrist[1]-Math.cos(way)*36 < 3) way = Math.acos(clamp((wrist[1]-3)/36,-1,1))*(Math.sin(way) < 0 ? -1 : 1);
       body[k] = {shoulder, elbow, wrist, hip, knee, ankle, way, fist:[wrist[0]+Math.sin(way)*8,wrist[1]-Math.cos(way)*8]};
@@ -11010,7 +11093,7 @@ window.ggstCastFighter = function({ctx, poly, line, ring, joint, bounds, impact,
 
   function draw(ctx, p, {colors = {}} = {}) {
     const body = solve(p), D = drawing(), {on} = body, behind = p.back ?? ['L'];
-    const nod = body.lean*.4-(p.nod ?? 0)*RAD, face = rigid(pin('neck'),body.nape,nod,K);
+    const nod = body.lean*.4-(p.nod ?? 0)*RAD, look = p.look ?? body.turn, {seen, at:own} = heads(look*body.ahead), turned = (x, y) => { const [u, v] = own(x,y); return [u*body.ahead,v]; }, face = p.rest ? rigid(pin('neck'),body.nape,nod,K) : place(turned,body.nape,nod), away = view(body.turn) === 'back';
     // At rest he stands as he is drawn: all parts in their order, the feet and the scalpel on the floor.
     if (p.rest) {
       const low = (x, y) => { const q = on(x,y), o = home([x,y]), t = clamp((y-989)/250,0,1); return [lerp(q[0],o[0],t),lerp(q[1],o[1],t)]; }, still = (x, y) => home([x,y]);
@@ -11019,11 +11102,11 @@ window.ggstCastFighter = function({ctx, poly, line, ring, joint, bounds, impact,
     }
     for (const k of behind) arm(ctx,body,k,colors,p);
     for (const k of ['L','R']) leg(ctx,body,k,colors,p);
-    paint(ctx,D,['pelvis'],on,colors); paint(ctx,D,TRUNK,on,colors);
+    paint(ctx,D,['pelvis'],on,colors); paint(ctx,D,away ? TRUNK.slice(0,2) : TRUNK,on,colors);
     const hung = n => { const at = on(...pin(n)); return rigid(pin(n),at,(p.sway ?? 0)*RAD,K); };
     paint(ctx,D,['vial-strap','vial'],hung('vial-strap'),colors);
-    if (p.look === 180) { paint(ctx,D,['stethoscope'],on,colors); paint(ctx,extra(),['neck','head','hair','paper-bag'].map(n => 'head-back/'+n),face,colors); }
-    else { paint(ctx,D,['neck'],face,colors); paint(ctx,D,['stethoscope'],on,colors); paint(ctx,D,HEAD.slice(1),face,colors); }
+    const parts = seen === 'front' ? HEAD : seen === 'side' ? ['neck','head','hair','paper-bag','eye-glow'].map(n => 'head-side/'+n) : ['neck','head','hair','paper-bag'].map(n => 'head-back/'+n), art = seen === 'front' ? D : extra();
+    paint(ctx,art,parts.slice(0,1),face,colors); if (!away) paint(ctx,D,['stethoscope'],on,colors); paint(ctx,art,parts.slice(1),face,colors);
     for (const k of ['R','L'].filter(k => !behind.includes(k))) arm(ctx,body,k,colors,p);
     return body;
   }
@@ -15835,6 +15918,23 @@ window.ggstCastFighter = function({ctx, poly, line, ring, joint, bounds, impact,
     add('210',as('210').map((p, i) => P(p,laid[i] ?? {})));
   }
 
+  // 5P: both fists meet under his chin, the right one on the strap; the left one goes out at the height of his shoulder
+  // and sinks back. The sword stays across his back. One line to a picture, laid on the joints of recorded matches.
+  {
+    const laid = [
+      {drawn:true, at:[0,97], pelvis:[5.5,14,-4.5], chest:[1,10,0.5], head:[-5.5,34,12], legL:{thigh:null, shin:null, plant:[45,-3.5], heel:12.5, turn:20, flat:false, exact:0}, legR:{thigh:null, shin:null, plant:[-27,8.5], heel:5, turn:-34, flat:false, exact:0}, armL:{up:[-0.5,54.5], fore:[-107.5,23.5], hand:{fist:1}, palm:'back', lift:6, bend:20, side:0}, armR:{up:[-68,19], fore:[130.5,16], lift:8, hand:{fist:1}, hold:null, palm:null}, weapon:{hand:'R', length:122, back:22, wide:17, behind:true, strap:true, rest:[-26,184], way:[66,-6]}, strap:[-12,-46,1], handR:{fist:1, wrist:[8,0]}},
+      {drawn:true, at:[0,97], pelvis:[5.5,14,-4.5], chest:[1,10,0.5], head:[-5.5,34,12], legL:{thigh:null, shin:null, plant:[45,-3.5], heel:12.5, turn:20, flat:false, exact:0}, legR:{thigh:null, shin:null, plant:[-27,8.5], heel:5, turn:-34, flat:false, exact:0}, armL:{up:[-0.5,54.5], fore:[-107.5,23.5], hand:{fist:1}, palm:'back', lift:6, bend:20, side:0}, armR:{up:[-68,19], fore:[130.5,16], lift:8, hand:{fist:1}, hold:null, palm:null}, weapon:{hand:'R', length:122, back:22, wide:17, behind:true, strap:true, rest:[-26,184], way:[66,-6]}, strap:[-12,-46,1], handR:{fist:1, wrist:[8,0]}},
+      {drawn:true, at:[-1,98], pelvis:[1.5,14,-8], chest:[3.5,2,1.5], head:[9,34,5.5], legL:{thigh:null, shin:null, plant:[46,-3.5], heel:12.5, turn:20, flat:false, exact:0}, legR:{thigh:null, shin:null, plant:[-28.5,9], heel:0.5, turn:-34, flat:false, exact:0}, armL:{up:[67,24], fore:[111.5,15.5], hand:{fist:1}, palm:'down', lift:10, push:6, bend:12, side:0}, armR:{up:[-68,26], fore:[129,19.5], lift:8, hand:{fist:1}, hold:null, palm:null}, weapon:{hand:'R', length:122, back:22, wide:17, behind:true, strap:true, rest:[-22,186], way:[60,-10]}, strap:[-6,-36,1], handR:{fist:1, wrist:[8,0]}},
+      {drawn:true, at:[-1,98], pelvis:[1.5,14,-8], chest:[3.5,2,1.5], head:[9,34,5.5], legL:{thigh:null, shin:null, plant:[46,-3.5], heel:12.5, turn:20, flat:false, exact:0}, legR:{thigh:null, shin:null, plant:[-28.5,9], heel:0.5, turn:-34, flat:false, exact:0}, armL:{up:[67,24], fore:[111.5,15.5], hand:{fist:1}, palm:'down', lift:10, push:6, bend:12, side:0}, armR:{up:[-68,26], fore:[129,19.5], lift:8, hand:{fist:1}, hold:null, palm:null}, weapon:{hand:'R', length:122, back:22, wide:17, behind:true, strap:true, rest:[-22,186], way:[60,-10]}, strap:[-10,-10,1], handR:{fist:1, wrist:[8,0]}},
+      {drawn:true, at:[-1,98], pelvis:[1.5,14,-8], chest:[8,2,6], head:[-5,34,5], legL:{thigh:null, shin:null, plant:[46,-3.5], heel:12.5, turn:20, flat:false, exact:0}, legR:{thigh:null, shin:null, plant:[-28.5,9], heel:0.5, turn:-34, flat:false, exact:0}, armL:{up:[60,25.5], fore:[130,24.5], hand:{fist:1}, palm:'down', lift:10, push:6, bend:12, side:0}, armR:{up:[-70.5,5], fore:[125.5,23.5], lift:8, hand:{fist:1}, hold:null, palm:null}, weapon:{hand:'R', length:122, back:22, wide:17, behind:true, strap:true, rest:[-22,186], way:[60,-10]}, strap:[-14,10,1], handR:{fist:1, wrist:[8,0]}},
+      {drawn:true, at:[-1,98], pelvis:[1.5,14,-8], chest:[8,2,6], head:[-5,34,5], legL:{thigh:null, shin:null, plant:[46,-3.5], heel:12.5, turn:20, flat:false, exact:0}, legR:{thigh:null, shin:null, plant:[-28.5,9], heel:0.5, turn:-34, flat:false, exact:0}, armL:{up:[60,25.5], fore:[130,24.5], hand:{fist:1}, palm:'down', lift:9, push:6, bend:12, side:0}, armR:{up:[-70.5,5], fore:[125.5,23.5], lift:8, hand:{fist:1}, hold:null, palm:null}, weapon:{hand:'R', length:122, back:22, wide:17, behind:true, strap:true, rest:[-22,186], way:[60,-10]}, strap:[-14,12,1], handR:{fist:1, wrist:[8,0]}},
+      {drawn:true, at:[-1,98], pelvis:[1.5,14,-8], chest:[7,2,5], head:[1.5,34,3], legL:{thigh:null, shin:null, plant:[46,-3.5], heel:12.5, turn:20, flat:false, exact:0}, legR:{thigh:null, shin:null, plant:[-28.5,9], heel:0.5, turn:-34, flat:false, exact:0}, armL:{up:[54,26.5], fore:[136,21.5], hand:{fist:1}, palm:'down', lift:9, push:6, bend:12, side:0}, armR:{up:[-71,14], fore:[127.5,23.5], lift:8, hand:{fist:1}, hold:null, palm:null}, weapon:{hand:'R', length:122, back:22, wide:17, behind:true, strap:true, rest:[-22,186], way:[60,-10]}, strap:[-14,14,1], handR:{fist:1, wrist:[8,0]}},
+      {drawn:true, at:[-1,98], pelvis:[1.5,14,-8], chest:[4.5,2,2], head:[8,34,3.5], legL:{thigh:null, shin:null, plant:[46,-3.5], heel:12.5, turn:20, flat:false, exact:0}, legR:{thigh:null, shin:null, plant:[-28.5,9], heel:0.5, turn:-34, flat:false, exact:0}, armL:{up:[45.5,10.5], fore:[154.5,31], hand:{fist:1}, palm:'down', lift:7, push:2, bend:12, side:0}, armR:{up:[-72,18.5], fore:[128,23], lift:8, hand:{fist:1}, hold:null, palm:null}, weapon:{hand:'R', length:122, back:22, wide:17, behind:true, strap:true, rest:[-24,185], way:[63,-8]}, strap:[-14,4,1], handR:{fist:1, wrist:[8,0]}},
+      {drawn:true, at:[-3,97], pelvis:[4,15,0], chest:[11.5,2,0.5], head:[0.5,34,4], legL:{thigh:null, shin:null, plant:[55,-4], turn:42, heel:0, flat:true, exact:0}, legR:{thigh:null, shin:null, plant:[-28,8], turn:-28, heel:0, flat:true, exact:0}, armL:{up:[51.5,18.5], fore:[183.5,54], hand:{fist:0.9, claw:0.1}, palm:'back', lift:6}, armR:{up:[-67,1.5], fore:[127.5,22.5], lift:8, hand:{fist:1}, hold:null, palm:null}, weapon:{hand:'R', length:122, back:22, wide:17, behind:true, strap:true, rest:[-26,184], way:[66,-6]}, strap:[-12,-16,1], handR:{fist:1, wrist:[8,0]}},
+    ];
+    add('200',as('200').map((p, i) => P(p,laid[i] ?? {})));
+  }
+
   // 5D: folded over the right knee he waits with the right arm drawn far back; then he turns with his back past the viewer
   // over both standing feet, the right arm mows round and up and stays there, and he comes back the same way. The sword lies
   // across his back all the while and no hand holds it. One line to a picture, laid on the joints of recorded matches.
@@ -18454,7 +18554,7 @@ round:{fan:[-34,6,6,54,.86,10,6], hem:[1,.92,1.08], back:true}, wide:{fan:[-50,0
     { let red = 0, pale = 0; for (let j = 0; j < COLS; ++j) { const line = [...grid[j],...grid[j+1].slice().reverse()], area = line.reduce((n,p,i) => { const q = line[(i+1)%line.length]; return n+p[0]*q[1]-q[0]*p[1]; },0); if (area > 0) red += area; else pale -= area; } grid.lining = red/(red+pale || 1); }
     grid.laid = all.reduce((n,p) => n+p.shares[ROWS]*p.laid,0); grid.streaks = all.reduce((n,p) => n+p.shares[ROWS]*p.streaks,0); grid.lined = all.reduce((n,p) => n+p.shares[ROWS]*p.lined,0) > .25;
     grid.folds = 1-.55*clamp(all.reduce((n,p) => n+p.shares[ROWS]*p.full,0),0,1);
-    return body.centre ? yielding(grid,body,f ? swear(f,trail) : {}) : grid;
+    return body.centre ? yielding(grid,body,f ? swear(f,trail) : {},pose.bare) : grid;
   }
   // How far the cloth is from another place of its points.
   const apart = (a, b) => Math.max(...a.map((c,j) => Math.abs(places[j]) < .5 ? 0 : Math.max(...c.map((p,i) => Math.hypot(p[0]-b[j][i][0],p[1]-b[j][i][1])))));
@@ -18480,7 +18580,7 @@ round:{fan:[-34,6,6,54,.86,10,6], hem:[1,.92,1.08], back:true}, wide:{fan:[-50,0
     return [low,high];
   }
   const inside = (edge, x, y) => edge.reduce((yes,[a,b],i) => { const [c,d] = edge.at(i-1); return b > y !== d > y && x < (c-a)*(y-b)/(d-b)+a ? !yes : yes; },false);
-  function yielding(grid, body, sworn) {
+  function yielding(grid, body, sworn, bare) {
     const all = capsules(body), n = body.nape, ease = v => { const t = clamp(v,0,1); return t*t*(3-2*t); };
     // Before a knee that is lifted towards the viewer the cloth opens to its own side, the more the
     // higher the knee. From either edge of the leg and from its ends it begins with nothing, so no place of it leaps.
@@ -18504,6 +18604,8 @@ round:{fan:[-34,6,6,54,.86,10,6], hem:[1,.92,1.08], back:true}, wide:{fan:[-50,0
       const within = q => { const [low, high] = span(q[1]-n[1]); return q[0]-n[0] > low-16 && q[0]-n[0] < high+16; };
       for (const k of ['armL','armR']) {
         const {elbow, wrist, tip} = body[k], palm = wrist.map((v,m) => (v+tip[m])/2), reach = (elbow[2]+wrist[2])/2-(body.base?.[2] ?? 0) > (shut || grid.closed ? 40 : 24), seen = [.05,.15,.25,.35,.45,.55,.65,.75,.85,.95].filter(t => !under(elbow.map((v,m) => lerp(v,wrist[m],t)))).length;
+        // An arm that its pose names in `bare` is never under the coat.
+        if (bare?.includes(k)) { on[k] = true; hid[k] = false; continue; }
         // Decided for the move it stays so. Only a hand that would show alone, or lie on the closed
         // coat, waits inside until the hem has passed it; once out it stays out.
         if (sworn[k]) {
@@ -20326,8 +20428,9 @@ round:{fan:[-34,6,6,54,.86,10,6], hem:[1,.92,1.08], back:true}, wide:{fan:[-50,0
   // Knocked straight back: folded double round the blow, the seat behind and arms and legs trailing ahead.
   const blasted = {};
   blasted.c0 = pose(walled.c0,{over:['armL','armR'], coat:'bellied', at:[-20,88], pelvis:[34,30], legL:{thigh:[86,0], shin:[38,0]}, legR:{thigh:[48,0], shin:[36,0]}});
-  blasted.c1 = pose(walled.c0,{over:['armL','armR'], coat:'wallslam'});
-  blasted.c2 = pose(walled.c0,{over:['armL','armR'], coat:'wallslam', at:[-34,82], pelvis:[52,30], legL:{thigh:[104,0], shin:[70,0]}, legR:{thigh:[70,0], shin:[58,0]}});
+  // Blown straight back her coat streams ahead of her, behind arms and legs.
+  blasted.c1 = pose(walled.c0,{over:['armL','armR'], coat:'under'});
+  blasted.c2 = pose(walled.c0,{over:['armL','armR'], coat:'under', at:[-34,82], pelvis:[52,30], legL:{thigh:[104,0], shin:[70,0]}, legR:{thigh:[70,0], shin:[58,0]}});
   add('075',single('075',[blasted.c0,blasted.c1,blasted.c2],[3,3,3]),{float:thrown([walledSwords[0]]), snap:[0]});
 
   // Rolled on along the floor: up on her knees with the arms flung wide, over backwards with the hips highest, on round.
@@ -20340,7 +20443,7 @@ round:{fan:[-34,6,6,54,.86,10,6], hem:[1,.92,1.08], back:true}, wide:{fan:[-50,0
   add('082',single('082',[rolled.c4,rolled.c2,doubled.fly,flat,mix(flat,rolled.c0,.5)],[3,3,3,3,3],[2]),{float:thrown(rolledSwords), snap:[2]});
   // Held by a blow to the belly and thrown back from it, one foot off the floor.
   const reeled = {};
-  reeled.c1 = pose(struck.lift,{over:['armL','armR'], at:[-4,102], pelvis:[-16,44], chest:[-34,34], head:[-40,56], legL:{plant:null, thigh:[64,0], shin:[22,0], foot:10}, legR:{plant:[-10,6], turn:30, heel:0, flat:true}, armL:{up:[70,-6], fore:[96,6], lift:0}, armR:{up:[-60,14], fore:[-30,12], lift:0}});
+  reeled.c1 = pose(struck.lift,{over:['armL','armR'], bare:['armR'], at:[-4,102], pelvis:[-16,44], chest:[-34,34], head:[-40,56], legL:{plant:null, thigh:[64,0], shin:[22,0], foot:10}, legR:{plant:[-10,6], turn:30, heel:0, flat:true}, armL:{up:[70,-6], fore:[96,6], lift:0}, armR:{up:[-60,14], fore:[-30,12], lift:0}});
   reeled.c2 = pose(reeled.c1,{at:[-8,102], pelvis:[-20,44], chest:[-40,34], head:[-36,56], legL:{plant:null, thigh:[54,0], shin:[2,0], foot:10}});
   reeled.c3 = pose(reeled.c2,{at:[-4,103], pelvis:[-10,44], chest:[-20,36], head:[-14,56], legL:{plant:null, thigh:[40,0], shin:[-14,0], foot:14}, armL:{up:[40,-6], fore:[60,6], lift:0}, armR:{up:[-40,14], fore:[-14,12], lift:0}});
   add('070',single('070',[doubled.fold,reeled.c1,reeled.c2,reeled.c3,doubled.fold,reeled.c1,reeled.c2,reeled.c3],[3,4,4,4,4,4,4,4],[0,4]),{float:thrown([{BitN:[-104,226,36,-144], BitF:[60,196,41,-137]}]), snap:[0, 4]});
@@ -30896,6 +30999,188 @@ window.ggstSuperActs = function(draw) {
   window.ggstDust = {draw, run, LIFE, MAIN, SHADE};
 })();
 
+/* What Ragna's moves throw off: the red and purple beast that comes out of his right arm, the blood it spills and the
+   air his sword cuts. Each picture is a function of an entity of the engine: name, age and a seed. Units are those of
+   the fighter drawings, y is up in the lists of points, the floor is at 0 and +x is ahead of him. */
+(() => {
+  'use strict';
+  const {TAU, clamp, ease, mix, hash, shape, glow, sliver, arc} = window.ggstImpacts.tools;
+  const INK = '#14060d', DEEP = '#4a0a18', RED = '#c01424', HOT = '#ff3d46', PALE = '#ff9a94', DUSK = '#3f1372', VIOLET = '#7a2be0', LILAC = '#c08bff';
+
+  const up = list => list.map(([x,y]) => [x,-y]);
+  // A closed outline with an ink line round it.
+  const solid = (ctx, list, fill, line = 5) => shape(ctx,up(list),fill,line ? INK : null,line);
+  // A list of points turned by `turn` and scaled by `k` about [x,y], then moved.
+  const moved = (list, [x,y], turn, k, [dx,dy] = [0,0]) => { const c = Math.cos(turn)*k, s = Math.sin(turn)*k; return list.map(([u,v]) => [x+dx+(u-x)*c-(v-y)*s,y+dy+(u-x)*s+(v-y)*c]); };
+  // A thorn along a bent line from its root to its tip.
+  function thorn([x0,y0], [cx,cy], [x1,y1], wide) {
+    const a = [], b = [], n = 9;
+    for (let i = 0; i <= n; ++i) {
+      const u = i/n, v = 1-u, x = v*v*x0+2*v*u*cx+u*u*x1, y = v*v*y0+2*v*u*cy+u*u*y1, dx = v*(cx-x0)+u*(x1-cx), dy = v*(cy-y0)+u*(y1-cy), l = Math.hypot(dx,dy) || 1, w = wide*.5*(1-u**1.4);
+      a.push([x-dy/l*w,y+dx/l*w]); b.unshift([x+dy/l*w,y-dx/l*w]);
+    }
+    return [...a,...b];
+  }
+  // Drops and scraps that fly out of a place and fall.
+  function scraps(ctx, seed, t, count, [x,y], {speed = 7, life = 16, size = 5, tones = [RED,DEEP,VIOLET]} = {}) {
+    for (let i = 0; i < count; ++i) {
+      const end = life*(.6+.4*hash(seed,i+1)), u = t/end; if (u < 0 || u >= 1) continue;
+      const a = TAU*hash(seed,i+30), v = speed*(.4+.8*hash(seed,i+60)), px = x+Math.cos(a)*v*t*(1-.35*u), py = y+Math.sin(a)*v*t*.8+2*t-.32*t*t, s = size*(.5+hash(seed,i+90))*(1-u*u), r = 6*hash(seed,i+120)+t*.2;
+      shape(ctx,[0,1,2,3].map(k => [px+Math.cos(r+k*TAU/4)*s*(k%2 ? .5 : 1),-py+Math.sin(r+k*TAU/4)*s*(k%2 ? .5 : 1)]),tones[i%tones.length]);
+    }
+  }
+  // Blood on the floor.
+  function pool(ctx, seed, x0, x1, k) {
+    if (k <= .02) return;
+    const n = 14, top = [], low = [];
+    for (let i = 0; i <= n; ++i) { const u = i/n, x = mix(x0,x1,u), h = Math.sin(Math.PI*clamp(u,.03,.97))**.4; top.push([x,(3+7*hash(seed,i))*h*k]); low.unshift([x,-(5+8*hash(seed,i+20))*h*k]); }
+    solid(ctx,[...top,...low],DEEP,0); solid(ctx,moved([...top,...low],[(x0+x1)/2,0],0,.86),RED,0);
+  }
+
+  // --- The jaws over his head and the thorns they leave (2H) -----------------
+  const HEAD = [[-78,166],[-92,196],[-78,214],[-92,236],[-66,240],[-52,262],[-26,254],[-2,268],[22,254],[50,268],[72,256],[98,264],[92,234],[78,214],[70,190],[56,164],[42,146],[38,174],[24,196],[4,190],[-6,204],[-26,194],[-38,202],[-50,186],[-58,168],[-66,180]];
+  const FANGS = [[[78,226],[88,204],[66,196]],[[64,206],[66,176],[50,184]],[[48,190],[44,156],[36,182]],[[12,212],[10,180],[-4,204]],[[-16,212],[-22,182],[-32,204]],[[-48,206],[-58,176],[-62,200]],[[-70,196],[-78,170],[-82,194]]];
+  function jaws(ctx, t, seed) {
+    const grow = ease((t+1)/4), bite = 3*Math.sin(t*1.1), at = [-8,176], put = (list, k = 1) => moved(list,at,-.5*(1-grow),(.3+.7*grow)*k);
+    glow(ctx,0,-205,120*grow,86*grow,VIOLET,.65);
+    solid(ctx,put(HEAD),RED,6);
+    solid(ctx,moved(put(HEAD),[-2,232],0,.8,[0,5]),DEEP,0);
+    if (grow < .5) return;
+    for (const f of FANGS) solid(ctx,put(f.map(([x,y],i) => i === 1 ? [x,y+bite] : [x,y])),HOT,2.5);
+    solid(ctx,put([[-40,238],[-16,226],[-34,222]]),LILAC,0);
+    for (let i = 0; i < 5; ++i) solid(ctx,put(thorn([-60+30*i,244],[-66+32*i,258],[-84+34*i,270+8*hash(seed+(t >> 1),i)],15)),HOT,0);
+    scraps(ctx,seed,t,8,[-60,214],{speed:4,size:6,tones:[VIOLET,DUSK]});
+  }
+  function thorns(ctx, t, seed) {
+    const rise = t < 1 ? .82 : 1, die = ease((t-9)/9); if (die >= 1) return;
+    ctx.save(); ctx.globalAlpha *= 1-die;
+    glow(ctx,120,-60,120,110,VIOLET,.6);
+    // A splash of violet light on the floor.
+    for (let i = 0; i < 9; ++i) solid(ctx,thorn([128,0],[128+(i-4)*24,9],[128+(i-4)*27,1+9*hash(seed,i)],13),i%2 ? VIOLET : LILAC,0);
+    const bend = 6*die, list = [[[128,0],[96,110],[-16+bend,236],44],[[140,0],[132,122],[28+bend,186],38],[[150,0],[176,70],[166,132],34],[[104,0],[74,56],[70,104],32],[[166,0],[196,30],[200,84],26],[[92,0],[66,22],[56,56],22]];
+    for (const [a,b,c,w] of list) { const tip = [mix(a[0],c[0],rise),mix(a[1],c[1],rise)]; solid(ctx,thorn(a,b,tip,w),VIOLET,6); }
+    for (const [i,[a,b,c,w]] of list.entries()) { const tip = [mix(a[0],c[0],rise),mix(a[1],c[1],rise)]; solid(ctx,thorn([a[0]+2,a[1]],[b[0]+3,b[1]],tip,w*.8),i%2 ? '#8f1024' : RED,0); solid(ctx,thorn([a[0]+6,a[1]+8],[b[0]+7,b[1]],[mix(b[0],tip[0],.6),mix(b[1],tip[1],.6)],w*.26),HOT,0); }
+    solid(ctx,[[118,12],[108,62],[120,86],[134,40],[130,10]],DUSK,0); solid(ctx,[[122,30],[116,60],[124,70],[129,44]],LILAC,0);
+    ctx.restore();
+    scraps(ctx,seed,t,16,[128,70],{speed:8,life:18,size:6});
+  }
+
+  // --- The clawed hand (6H) --------------------------------------------------
+  const HAND = [[28,226],[62,206],[48,244],[88,212],[86,256],[116,212],[116,262],[142,204],[156,176],[168,138],[164,100],[148,72],[118,46],[76,22],[106,62],[92,58],[120,88],[108,98],[118,120],[98,128],[104,150],[84,146],[82,170],[62,150],[48,122],[52,164],[58,184]];
+  const CLAWS = [[[62,206],[28,226],[58,184]],[[88,212],[48,244],[70,204]],[[116,212],[86,256],[96,206]],[[142,204],[116,262],[124,202]],[[82,170],[48,122],[62,184]]];
+  const CREASES = [[[70,196],[118,176],[146,92]],[[92,204],[140,168],[134,72]],[[104,152],[132,130],[118,58]]];
+  function hand(ctx, turn, k, by, alpha, seed) {
+    if (alpha <= .02) return;
+    const put = list => moved(list,[104,146],turn,k,by), [gx,gy] = put([[100,150]])[0];
+    ctx.save(); ctx.globalAlpha *= alpha;
+    glow(ctx,gx-14,-gy,112*k,112*k,VIOLET,.7);
+    solid(ctx,put(HAND),DUSK,6);
+    solid(ctx,moved(put(HAND),put([[132,150]])[0],0,.8),'#5a1a94',0);
+    for (const c of CREASES) solid(ctx,put(thorn(...c,5)),'#e02a8a',0);
+    for (const c of CLAWS) { solid(ctx,put(c),RED,3); const [a,b,d] = c; solid(ctx,put([[mix(a[0],d[0],.25),mix(a[1],d[1],.25)],b,[mix(a[0],d[0],.6),mix(a[1],d[1],.6)]]),HOT,0); }
+    ctx.restore();
+    for (let i = 0; i < 6; ++i) { const x = gx-46*k+70*k*hash(seed,i), y = gy-50*k+90*k*hash(seed,i+9), s = 6*(.5+hash(seed,i+18)); shape(ctx,[[x-s,-y],[x,-y-s*.7],[x+s,-y+s*.2],[x-s*.1,-y+s]],INK); }
+  }
+
+  // --- The beast that breaks over the rival (5H) -------------------------------
+  // The wave: from the end of its tail over his head and down before him, and back along its inner side.
+  const WAVE_OUT = [[-104,108],[-102,146],[-86,186],[-52,226],[-6,252],[46,266],[98,272],[150,268],[196,250],[228,216],[246,170],[248,118],[240,62],[232,0]], WAVE_IN = [[86,0],[108,44],[96,60],[122,92],[112,128],[96,138],[86,160],[56,176],[22,186],[-12,184],[-42,168],[-64,142],[-78,116],[-104,108]];
+  function wave(ctx, t, seed) {
+    const tear = ease((t-1)/4); if (tear >= 1) return;
+    // It thins from its inner side as it lets go, tail first.
+    const out = WAVE_OUT.map(([x,y],i) => [x+(i < 5 ? 60*tear : 0),y-10*tear]), inner = WAVE_IN.map(([x,y],i) => { const [u,v] = WAVE_OUT[Math.round((1-i/(WAVE_IN.length-1))*(WAVE_OUT.length-1))]; return [mix(x,u,.86*tear),mix(y,v,.86*tear)]; });
+    ctx.save(); ctx.globalAlpha *= 1-.5*tear;
+    glow(ctx,0,-150,150,110,VIOLET,.5*(1-tear));
+    // Its back is torn: between two places it is notched, deeper towards the front.
+    const back = out.flatMap(([x,y],i) => { const n = out[i+1]; if (!n || i < 3) return [[x,y]]; const h = hash(seed,i+40), dx = n[0]-x, dy = n[1]-y, l = Math.hypot(dx,dy), at = (u, off) => [x+dx*u-dy/l*off,y+dy*u+dx/l*off]; return [[x,y],at(.34,(5+11*h)*(1-tear)),at(.42,-5-7*h),at(.74,(3+9*hash(seed,i+60))*(1-tear)),at(.8,-3-5*h)]; });
+    solid(ctx,[...back,...inner],RED,7);
+    const middle = (k, j) => { const [x,y] = out[k], [u,v] = inner[Math.max(0,inner.length-1-Math.round(k*(inner.length-1)/(out.length-1)))]; return [mix(x,u,j),mix(y,v,j)]; };
+    // Dark folds and light ridges run along it.
+    for (const [j,w,color] of [[.2,.05,'#8c1020'],[.32,.045,HOT],[.45,.1,DEEP],[.6,.05,HOT],[.72,.04,'#8c1020'],[.84,.09,'#6b0a1a']]) { const a = [], b = []; for (let k = 1; k < out.length; ++k) { const f = Math.sin(Math.PI*k/(out.length-.4))*(.6+.8*hash(seed+Math.round(j*20),k)), sway = .035*Math.sin(k*1.4+j*9); a.push(middle(k,j+sway-w*f)); b.unshift(middle(k,j+sway+w*f)); } solid(ctx,[...a,...b],color,0); }
+    // Horns and hooks stand off its back.
+    if (tear < .6) for (const [k,l,a] of [[7,52,1.75],[8,34,.9],[9,58,.95],[11,48,.3],[12,30,-.35]]) { const [x,y] = out[k], n = l*(1-tear)*(.8+.4*hash(seed+(t >> 1),k)); solid(ctx,thorn([x-6*Math.cos(a),y-6*Math.sin(a)],[x+Math.cos(a+.5)*n*.6,y+Math.sin(a+.5)*n*.6],[x+Math.cos(a)*n,y+Math.sin(a)*n],20),RED,4); }
+    ctx.restore();
+    // Blood drips from its inner edge.
+    if (tear < .7) for (let i = 0; i < 7; ++i) { const [x,y] = inner[3+i], l = (18+26*hash(seed+(t >> 1),i))*(1-tear); solid(ctx,thorn([x+4,y+6],[x-4,y-l*.4],[x-5,y-l],13),RED,3); }
+  }
+
+  // --- The sword ---------------------------------------------------------------
+  // A smooth line through a few places.
+  function curve(at, n = 6) {
+    const out = [], p = i => at[clamp(i,0,at.length-1)];
+    for (let i = 0; i < at.length-1; ++i) for (let k = 0; k < n; ++k) { const t = k/n, [a,b,c,d] = [p(i-1),p(i),p(i+1),p(i+2)]; out.push([0,1].map(j => .5*(2*b[j]+(c[j]-a[j])*t+(2*a[j]-5*b[j]+4*c[j]-d[j])*t*t+(3*b[j]-a[j]-3*c[j]+d[j])*t**3))); }
+    out.push(at.at(-1)); return out;
+  }
+  // The broad blade smears into a silver sickle: white along its edge, grey along its back. `keep` is the share of it that
+  // is left, counted from its end, or from its start when it is below 0.
+  function sickle(ctx, edge, back, keep = 1, {torn = 0, seed = 1} = {}) {
+    if (!keep) return;
+    const cut = list => { const c = curve(list), n = Math.max(3,Math.round(c.length*Math.abs(keep))); return keep < 0 ? c.slice(0,n) : c.slice(-n); }, a = cut(edge), full = cut(back);
+    // What wears off runs out to a point.
+    const b = full.map(([x,y],i) => { const [u,v] = a[Math.round(i*(a.length-1)/(full.length-1))], f = i/(full.length-1), k = Math.abs(keep) < .97 ? ease((keep < 0 ? 1-f : f)/.55) : 1; return [mix(u,x,k),mix(v,y,k)]; });
+    solid(ctx,[...a,...b.slice().reverse()],'#f3f5fb',4);
+    const half = k => b.map(([x,y],i) => { const [u,v] = a[Math.round(i*(a.length-1)/(b.length-1))]; return [mix(x,u,k),mix(y,v,k)]; });
+    solid(ctx,[...b,...half(.42).reverse()],'#b3bacb',0);
+    if (torn) for (let i = 0; i < torn; ++i) { const q = 3+Math.floor((b.length-6)*(i+.5*hash(seed,i))/torn), [x,y] = b[q], [u,v] = a[Math.round(q*(a.length-1)/(b.length-1))]; solid(ctx,[[x,y],[mix(x,u,.3+.5*hash(seed,i+9)),mix(y,v,.3+.5*hash(seed,i+9))],b[Math.min(b.length-1,q+2)]],'#4a4650',0); }
+    ctx.save(); ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.beginPath(); half(.8).forEach(([x,y],i) => i ? ctx.lineTo(x,-y) : ctx.moveTo(x,-y)); ctx.stroke(); ctx.restore();
+  }
+
+  window.ggstRagnaEffects = {
+    // c.S: from the hilt behind him under his knees and up before the rival.
+    kao_202_atk:['front',10,(ctx,t,seed) => sickle(ctx,[[-50,116],[-22,64],[14,34],[58,20],[92,42],[108,92],[110,150],[104,222]],[[-26,122],[2,86],[34,66],[62,62],[78,92],[82,132],[74,166],[44,188],[104,222]],t < 4 ? 1 : 1-(t-3)/7,{torn:4,seed})],
+    // f.S: round behind his back, then level before him and out to the far end.
+    kao_203_atk:['under front',14,(ctx,t,seed,{layer}) => {
+      if (t < 2) { if (layer === 'under') sickle(ctx,[[-98,106],[-88,132],[-56,146],[0,150],[70,152],[130,148],[172,124]],[[-98,106],[-78,124],[-50,136],[0,140],[70,136],[126,122],[150,92]]); return; }
+      if (layer === 'front') sickle(ctx,[[-62,86],[-58,48],[-30,26],[30,20],[100,36],[166,62],[206,92],[208,118],[176,140],[98,148]],[[-36,96],[-34,72],[-8,64],[50,74],[110,86],[156,98],[178,112],[172,128],[146,138],[98,148]],t < 4 ? 1 : -(.74-.055*(t-4)));
+    }],
+    // 2S: over his head, round before him and back under.
+    kao_232Smoke02:['front',9,(ctx,t) => { if (t >= 3) sickle(ctx,[[-16,128],[44,124],[100,102],[146,62],[126,34],[84,14],[36,2]],[[-16,122],[36,108],[82,82],[104,58],[92,40],[66,20],[36,2]],t < 6 ? 1 : 1-(t-5)/4); }],
+    // 6S: the second blow comes up in a great hook.
+    kao_212_atk:['front',7,(ctx,t) => t < 2 ? sickle(ctx,[[52,214],[104,214],[160,200],[204,170],[216,124],[212,60],[194,-2]],[[52,192],[98,188],[140,172],[168,144],[182,108],[190,56],[194,-2]]) : sickle(ctx,[[66,232],[120,218],[170,184],[202,140],[212,96]],[[66,232],[114,210],[158,174],[190,134],[212,96]],1-(t-2)/6)],
+    // 5H begins low behind him and goes up over the rival.
+    kao_204_atk1:['front',11,(ctx,t,seed) => t < 3 ? sickle(ctx,[[-108,134],[-120,86],[-108,36],[-78,6],[-28,2],[48,20]],[[-108,134],[-108,90],[-92,56],[-62,38],[-20,34],[44,42]]) : t < 5 ? sickle(ctx,[[6,232],[52,246],[108,236],[150,204],[160,160],[136,110],[92,54]],[[14,214],[58,214],[98,198],[112,168],[104,140],[104,110],[92,54]],1,{torn:3,seed}) : sickle(ctx,[[4,234],[52,246],[106,240],[144,214],[154,176]],[[10,214],[54,224],[100,216],[132,200],[154,176]],-(1-(t-5)/7))],
+    // j.S: level round him at the height of his chest.
+    kao_252_bake:['front',7,(ctx,t) => sickle(ctx,[[-44,112],[20,98],[92,96],[158,102],[204,114],[156,128],[84,134]],[[-44,112],[24,110],[92,108],[146,111],[176,116],[146,122],[84,134]],t < 3 ? 1 : 1-(t-2)/5)],
+    // j.H: blood hangs from the sword like a torn cloth.
+    kao_253_bake:['front',8,(ctx,t,seed) => {
+      const die = ease((t-4)/4), k = 1-.3*die, put = list => moved(list,[90,150],-.1*die,k);
+      ctx.save(); ctx.globalAlpha *= 1-die;
+      solid(ctx,put([[-6,242],[24,244],[60,230],[96,218],[136,200],[166,188],[174,196],[178,160],[172,116],[156,78],[132,46],[98,24],[116,52],[108,62],[120,84],[108,98],[122,118],[106,142],[94,132],[86,154],[70,140],[62,160],[46,140],[38,170],[20,196]]),'#d3164a',6);
+      for (const f of [[[20,232],[60,196],[66,150],20],[[62,222],[106,186],[104,136],22],[[104,208],[142,166],[126,88],24],[[146,194],[170,140],[134,62],18]]) solid(ctx,put(thorn(...f)),'#ff6d92',0);
+      for (const f of [[[40,230],[78,190],[84,140],10],[[84,216],[124,176],[116,110],12],[[128,202],[158,150],[124,60],10]]) solid(ctx,put(thorn(...f)),'#7a0c2a',0);
+      ctx.restore(); scraps(ctx,seed,t,10,[120,110],{speed:6,life:14,size:7,tones:['#d3164a','#7a0c2a']});
+    }],
+    // j.D: a flat, heavy stroke right across.
+    kao_254_bake:['front',11,(ctx,t) => sickle(ctx,[[-44,94],[30,84],[104,86],[176,96],[232,118],[190,136],[150,144]],[[-44,94],[30,104],[104,110],[160,114],[186,120],[166,130],[150,144]],t < 5 ? 1 : 1-(t-4)/7)],
+    // 2H: jaws of blood open over his head and strike down as thorns.
+    kao_233Slash01:['back',11,(ctx,t,seed) => jaws(ctx,t,seed)],
+    kao_233Slash03:['front',18,(ctx,t,seed) => thorns(ctx,t,seed)],
+    // 6H: a clawed hand follows the sword up from the floor, opens before him and folds over his head.
+    kao_213_eff:['between',7,(ctx,t,seed) => { const u = ease(t/6); hand(ctx,mix(-1.05,-.5,u),mix(.62,.86,u),[mix(6,18,u),mix(-72,-34,u)],1,seed); }],
+    kao_213_bake:['between',11,(ctx,t,seed) => { const u = ease((t-2)/6); hand(ctx,.95*u,1-.18*u,[-30*u,56*u],1-ease((t-5)/6),seed); }],
+    kao_213_parts:['front',12,(ctx,t) => {
+      // Blood follows the sword down behind his back.
+      const u = clamp(t/8), from = mix(.9,3.2,u), to = mix(2.9,4.1,u), k = 1-ease((t-6)/6), at = (a, r) => [-22+r*1.02*Math.cos(a),128+r*Math.sin(a)], a = [], b = [];
+      for (let i = 0; i <= 16; ++i) { const v = i/16, c = mix(from,to,v), w = 26*Math.sin(Math.PI*v**.7)*k; a.push(at(c,132)); b.unshift(at(c,132-w)); }
+      solid(ctx,[...a,...b],RED,4); solid(ctx,moved([...a,...b],at((from+to)/2,126),0,.86),HOT,0);
+    }],
+    // 5H: blood boils up round his feet, stands behind him like a cloak and breaks over the rival as a wave.
+    kao_204_beast:['between',9,(ctx,t,seed) => {
+      const rise = ease((t+1)/3), cloak = ease((t-3)/3);
+      glow(ctx,-10,-90,150,120,'#c0186a',.45);
+      if (cloak > 0) {
+        solid(ctx,moved([[-34,0],[-92,20],[-124,96],[-104,150],[-66,206],[-18,226],[18,214],[20,60]],[-20,60],0,.4+.6*cloak),'#a01258',6);
+        for (const f of [[[-70,196],[-104,120],[-66,16]],[[-40,206],[-70,120],[-44,30]]]) solid(ctx,moved(thorn(...f,15),[-20,60],0,.4+.6*cloak),'#6a0b3c',0);
+        solid(ctx,moved([[34,232],[90,224],[152,236],[236,226],[206,182],[216,150],[176,132],[182,92],[150,38],[132,90],[108,96],[84,130],[50,120]],[40,190],0,.3+.7*cloak),RED,6);
+        solid(ctx,moved([[60,216],[140,222],[204,214],[160,176],[130,112],[104,140],[76,160]],[60,190],0,.3+.7*cloak),'#e02a38',0);
+        for (const f of [[[66,206],[130,190],[182,104]],[[60,186],[108,150],[150,62]],[[90,222],[160,218],[214,176]]]) solid(ctx,moved(thorn(...f,14),[60,190],0,.3+.7*cloak),'#7a0c1c',0);
+      }
+      for (let i = 0; i < 9; ++i) { const x = -84+21*i, h = (46+66*hash(seed+(t >> 1),i))*rise*(1-.5*cloak); solid(ctx,thorn([x,-4],[x-12+18*hash(seed,i),h*.6],[x-16+34*hash(seed,i+9),h],28),i%2 ? '#b0145c' : '#d61f3c',4); }
+    }],
+    kao_204_atk2:['front',26,(ctx,t,seed) => { pool(ctx,seed,-40,250,1-ease((t-14)/12)); wave(ctx,t,seed); scraps(ctx,seed,t,22,[60,150],{speed:9,life:14,size:7,tones:[DEEP,RED,'#c0186a']}); }],
+  };
+})();
+
 /* What a move throws off on its own: fire on Sol's blade, steam from Ramlethal's.
    The engine starts each of these as an entity with a name, a place and an age, so
    the picture is a function of that entity. Units are those of the fighter
@@ -31686,7 +31971,7 @@ window.ggstSuperActs = function(draw) {
       flat(ctx,star(seed+beat,8,9*k,30*k,[[0,60*k],[3.14,60*k]]),[0,0],['#4a5aff','#a9b4ff','#ffffff','#ffffff']);
       ctx.translate(0,-2); chips(ctx,seed,t,12,{speed:18,span:13,size:2.2,tones:['#ffe08a','#ffb02a']});
     }],
-  }};
+  }, KAO: window.ggstRagnaEffects};
   function bite(ctx, seed, t, size) {
     ctx.scale(size,size);
     kick(ctx,seed,t,26,74,40);
@@ -32042,22 +32327,26 @@ window.ggstSuperActs = function(draw) {
     ABS: /^NmlAtk(5[CD]|2C|Air5[CD])/,
     FAU: /^NmlAtk(5[CD]|2C|Air5[CD])/,
     JHN: /^NmlAtk(5[CD]|2[CD]|6D|Air5[CD])/,
-    KAO: /^NmlAtk(5[CD]|2C|6[CD]|Air5[CD])/,
+    KAO: /^NmlAtk(5[CD]|2[CD]|6[CD]|Air5[CDE])/,
   };
+  // Kicks that burst like a heavy blow.
+  const firm = {KAO:/^NmlAtk5B/};
   const grade = (char, state, armed) => {
     const normal = /^NmlAtk(?:Air)?(\d[A-E])/.exec(state)?.[1];
     if (!normal) return /Throw/.test(state) ? 'heavy' : 'special';
     // Her Dust attack stabs with the coat, whether she has the swords or not.
     if (armed && cuts[char]?.test(state) || char === 'RAM' && normal === '5E') return 'blade';
-    return /^[25][AB]$/.test(normal) ? 'light' : 'heavy';
+    return /^[25][AB]$/.test(normal) && !firm[char]?.test(state) ? 'light' : 'heavy';
   };
-  // Where the light of a cut leaves the body, by fighter and blow: down is positive.
+  // Where the light of a cut leaves the body, by fighter and blow: down is positive. A move that strikes twice is told
+  // apart by its picture.
   const light = {
     SOL:[[/^NmlAtkAir5D/,1.42],[/^NmlAtkAir/,.72],[/^NmlAtk2C/,-.06]],
     RAM:[[/^NmlAtk5E/,-.85],[/^NmlAtk2D/,-1.75],[/^NmlAtkAir5C/,-.36],[/^NmlAtkAir/,.42],[/^NmlAtk5C/,-.46],[/^NmlAtk6A/,.02],[/^NmlAtk2C/,-.06]],
     ABS:[[/^NmlAtk5CNear/,1.15],[/^NmlAtk5CFar/,-.42],[/^NmlAtk2C/,.24],[/^NmlAtk5D/,-.02],[/^NmlAtkAir/,-.2]],
+    KAO:[[/^NmlAtk5CNear/,-1.42],[/^NmlAtk5D .*204_04/,-1.32],[/^NmlAtk5D/,.5],[/^NmlAtk2C/,-.02],[/^NmlAtk2D/,-1.85],[/^NmlAtk6D/,-1.5],[/^NmlAtk6C .*212_06/,.42],[/^NmlAtk6C/,-1.36],[/^NmlAtkAir5D/,-1.4],[/^NmlAtkAir5E/,-.34]],
   };
-  const leaves = (char, state) => light[char]?.find(([blow]) => blow.test(state))?.[1] ?? -.24;
+  const leaves = (char, state, sprite = '') => light[char]?.find(([blow]) => blow.test(state+' '+sprite))?.[1] ?? -.24;
 
   // The deepest shared area of a live attack and the defender's body.
   function overlap(source, target) {
@@ -32115,7 +32404,7 @@ window.ggstSuperActs = function(draw) {
     // Ram's throw pricks many times and bursts with the last blow.
     const pricks = a.char === 'RAM' && /Throw/.test(a.state);
     const look = pricks ? damage > 8 ? 'shards' : 'prick' : a.char === 'ABS' && a.state === 'NmlAtk2D' ? 'fire' : grade(a.char,state,a.char !== 'RAM' || a.sword_n || a.sword_f);
-    return {x:Math.round(x), y:Math.round(y), dir, element, grade:look, aim:leaves(a.char,state), stars:source.state === 'spike_ball_attack', lean:state === 'Sabrobato' ? -2.25 : state.startsWith('GunFlame') ? -1.95 : 0, barb:/^Bajoneto/.test(source.state) ? .45 : 1, whorl:/^Bajoneto/.test(source.state), burn:alight(a,source), weight, stop:clamp(a.hitstop,9,16)};
+    return {x:Math.round(x), y:Math.round(y), dir, element, grade:look, aim:leaves(a.char,state,a.sprite), stars:source.state === 'spike_ball_attack', lean:state === 'Sabrobato' ? -2.25 : state.startsWith('GunFlame') ? -1.95 : 0, barb:/^Bajoneto/.test(source.state) ? .45 : 1, whorl:/^Bajoneto/.test(source.state), burn:alight(a,source), weight, stop:clamp(a.hitstop,9,16)};
   }
 
   // Blows of fire set the one they hit alight, for this many ticks.
@@ -38591,14 +38880,14 @@ window.ggstWallSounds = {
       ctx.restore();
     }
     if (!field && !shield) return;
-    // The globe of a crouching fighter stands lower.
+    // The globe of a crouching fighter is as large and stands lower.
     const low = field ? field.low : f.crouching;
     ctx.save();
-    ctx.translate(proj.toX(f.x), proj.toY(f.y)-(shield ? low ? 50 : 96 : low ? 67 : 98)*unit);
+    ctx.translate(proj.toX(f.x), proj.toY(f.y)-(shield ? low ? 50 : 96 : low ? 50 : 98)*unit);
     ctx.scale((impact ? g.facing : f.facing)*unit, unit);
     if (shield) {
       window.ggstBarriers.shield(ctx, {behind, age:f.deflect ? 31-f.deflect : 31, left:f.deflect || (impact ? 31 : 0), hit:g.deflect && impact ? age : Infinity, frame:state.frame, still});
-    } else if (!behind) window.ggstBarriers.faultless(ctx, {wide:low ? 84 : 112, age:field.age, gone:field.gone, hit:impact && g.fd ? age : Infinity, frame:state.frame, still});
+    } else if (!behind) window.ggstBarriers.faultless(ctx, {wide:112, age:field.age, gone:field.gone, hit:impact && g.fd ? age : Infinity, frame:state.frame, still});
     ctx.restore();
   }
 
@@ -38988,6 +39277,10 @@ window.ggstWallSounds = {
     // Once the fighter has left the move, what it threw off stays in place.
     if (owner.sf < e.action_time-1) return {...base, hand:[0,0], tip:[-40,0]};
     const move = window.ggstMoves.present(owner,state.trail?.[owner.slot],reducedMotion.matches), own = onRig(owner) && owner.char === 'RAM';
+    if (castArt.has(owner.char)) {
+      const [x,h] = move.hand, a = move.sword*Math.PI/180, long = move.length ?? 120;
+      return {...base, hand:[x+back,up-h], tip:[x+back+long*Math.cos(a),up-h+long*Math.sin(a)]};
+    }
     const body = own ? window.ggstRamRig.flatten(window.ggstRigMoves.solve(owner,state.trail?.[owner.slot])) : window.ggstSkeleton.solve(move,owner.char,owner.grounded);
     const at = ([x,h]) => [x+back,up-h];
     if (onRig(owner) && owner.char === 'SOL') {

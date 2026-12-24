@@ -356,7 +356,7 @@
   <div class="brand">
     <span class="wordmark">GGST <span>SYMBOLIC VM</span></span>
     <span class="brand-tag" title="Patch of the game">Patch 40</span>
-    <span class="versions" title="Engine: rules, damage and frame data. Graphics: fighters, effects, stages and menus."><b>Engine</b> 24 Dec 2026, 11:05 · b8c093c<br><b>Graphics</b> 24 Dec 2026, 14:24 · 997fc89</span>
+    <span class="versions" title="Engine: rules, damage and frame data. Graphics: fighters, effects, stages and menus."><b>Engine</b> 24 Dec 2026, 11:05 · b8c093c<br><b>Graphics</b> 24 Dec 2026, 14:28 · 163ce81</span>
     <span class="pill" id="ws-pill"><span class="dot" id="ws-dot"></span><span id="ws-text">Connecting...</span></span>
     <span class="pill" id="pad-pill"><span class="dot" id="pad-dot"></span><span id="pad-text">No Controller</span></span>
     <a id="download-html" hidden href="/ggst.html" download="ggst.html">Download offline HTML</a>
@@ -434,7 +434,7 @@
         <label>Tension % <input id="hud-meter" type="checkbox"></label>
         <label>Wall gauge <input id="hud-wall" type="checkbox"></label>
         <label>Callouts <input id="hud-calls" type="checkbox" checked></label>
-        <p class="versions"><b>Engine</b> 24 Dec 2026, 11:05 · b8c093c<br><b>Graphics</b> 24 Dec 2026, 14:24 · 997fc89</p>
+        <p class="versions"><b>Engine</b> 24 Dec 2026, 11:05 · b8c093c<br><b>Graphics</b> 24 Dec 2026, 14:28 · 163ce81</p>
       </div>
     </details>
     <button id="btn-reset" class="danger" title="Reset Round [R]">Reset [R]</button>
@@ -488,7 +488,7 @@
 </footer>
 
 <dialog id="training-menu" aria-labelledby="train-title">
-  <p class="versions"><b>Engine</b> 24 Dec 2026, 11:05 · b8c093c<br><b>Graphics</b> 24 Dec 2026, 14:24 · 997fc89</p>
+  <p class="versions"><b>Engine</b> 24 Dec 2026, 11:05 · b8c093c<br><b>Graphics</b> 24 Dec 2026, 14:28 · 163ce81</p>
 </dialog>
 
 <dialog id="net-dialog" aria-labelledby="net-title">
@@ -25903,7 +25903,8 @@ round:{fan:[-34,6,6,54,.86,10,6], hem:[1,.92,1.08], back:true}, wide:{fan:[-50,0
       };
       seen?.('hand'+s);
       const bone = (...names) => () => { const own = names.map(name => name+s); ink(...own); fill(...own); };
-      if (split) { put(up,bone('upper')); put(fore,() => { palm(); bone('fore')(); }); }
+      // Parted by the trunk, the sleeve still has no line across the elbow: its cloth goes on into the forearm.
+      if (split) { put(up,bone('upper')); put(fore,() => { palm(); ink('fore'+s); ctx.save(); ctx.beginPath(); ctx.arc(arm.elbow[0],-arm.elbow[1],15.5,0,2*Math.PI); ctx.clip(); fill('upper'+s); ctx.restore(); fill('fore'+s); }); }
       else put(fore,() => { palm(); bone('upper','fore')(); });
     }
     for (const [, paintIt] of list.sort((a, b) => a[0]-b[0])) paintIt();
